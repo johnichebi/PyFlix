@@ -1,0 +1,10 @@
+.env
+__pycache__/
+*.pyc
+.env
+.vscode/    
+start.bat
+subs_test.py
+updates.txt
+node_modules/
+dist/

@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>PyFlix</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+
+  <!-- Icon rail -->
+  <nav class="rail">
+    <div class="rail-logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M17 2 12 7 7 2"/></svg>
+    </div>
+    <button class="rail-btn active" data-view="home" title="Home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/></svg>
+    </button>
+    <button class="rail-btn" data-view="discover" title="Discover">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12Z"/></svg>
+    </button>
+    <button class="rail-btn" data-view="saved" title="Saved">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>
+      <span class="rail-badge hidden" id="savedBadge">0</span>
+    </button>
+    <button class="rail-btn" data-view="downloads" title="Downloads">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+      <span class="rail-badge hidden" id="downloadsBadge">0</span>
+    </button>
+    <div class="rail-spacer"></div>
+    <button class="rail-btn" data-view="settings" title="Settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+    </button>
+  </nav>
+
+  <main class="content">
+
+    <!-- HOME / SEARCH -->
+    <section class="view active" data-view="home">
+      <div class="outer">
+        <div id="searchMessage" class="message hidden">
+          <span id="msg-text"></span>
+          <button id="msg-close" class="msg-close" aria-label="Dismiss">&times;</button>
+        </div>
+      </div>
+      <div class="home-hero">
+        <h1>Find any movie.</h1>
+        <p>High quality torrents from the swarm.</p>
+        <form id="searchForm" class="search-bar">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          <input id="searchQuery" placeholder="Search titles, directors, or IMDB IDs..." autocomplete="off" />
+          <button class="search-submit" type="submit">
+              <img src="icons/icons8-send-60.png" class="rail-icons">
+          </button>
+        </form>
+      </div>
+      <div id="showBanner" class="show-banner hidden"></div>
+        
+      <div id="searchResults" class="result-list"></div>
+    </section>
+
+    <!-- DISCOVER -->
+    <section class="view" data-view="discover">
+      <div class="view-header">
+        <h1>Discover</h1>
+        <p>Trending, popular, and picks based on what you've saved</p>
+      </div>
+      <div class="discover-controls">
+        <div class="segmented" id="resFilter">
+          <button class="seg active" data-value="">All</button>
+          <button class="seg" data-value="2160p">4K</button>
+          <button class="seg" data-value="1080p">1080p</button>
+        </div>
+      </div>
+      <div id="discoverMessage" class="message hidden"></div>
+      <div id="discoverRows"></div>
+    </section>
+
+    <!-- SAVED -->
+    <section class="view" data-view="saved">
+      <div class="view-header">
+        <h1>Saved</h1>
+        <p id="savedCount">0 titles bookmarked</p>
+      </div>
+      <div id="savedList" class="stack-list"></div>
+    </section>
+
+    <!-- DOWNLOADS -->
+    <section class="view" data-view="downloads">
+      <div class="view-header">
+        <h1>Downloads</h1>
+        <p>Manage your active and completed transfers</p>
+      </div>
+      <div id="downloadsListEl" class="stack-list"></div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="view" data-view="settings">
+      <div class="view-header">
+        <h1>Settings</h1>
+        <p>Configure PyFlix to your preferences</p>
+      </div>
+
+      <div class="settings-section">
+        <h2>Themes</h2>
+        <div class="theme-grid" id="themeGrid"></div>
+      </div>
+
+      <div class="settings-section">
+        <h2>Playback</h2>
+        <div class="setting-row">
+          <div><strong>Player</strong><p>Use PyFlix's built-in player or your system's default</p></div>
+          <div class="segmented" id="playerModeToggle">
+            <div class="seg-slider"></div>
+            <button class="seg active" data-value="inbuilt">PyFlix Player</button>
+            <button class="seg" data-value="system">System Default</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <h2>Downloads</h2>
+        <div class="setting-row">
+          <div><strong>Sequential downloading</strong><p>Download pieces in order, one at a time</p></div>
+          <label class="switch"><input type="checkbox" data-setting="sequentialDownloading"><span></span></label>
+        </div>
+        <div class="setting-row">
+          <div><strong>Seed after completion</strong><p>Continue uploading to the swarm after a download finishes</p></div>
+          <label class="switch"><input type="checkbox" data-setting="seedAfterCompletion"><span></span></label>
+        </div>
+        <div class="setting-row">
+          <div><strong>Desktop notifications</strong><p>Show a system notification when a download completes</p></div>
+          <label class="switch"><input type="checkbox" data-setting="desktopNotifications"><span></span></label>
+        </div>
+        <div class="setting-row">
+          <div><strong>Default quality</strong><p>Preferred resolution when multiple sources are available</p></div>
+          <select data-setting="defaultQuality">
+            <option value="">Any</option>
+            <option value="2160p">4K · 2160p</option>
+            <option value="1080p">1080p</option>
+            <option value="720p">720p</option>
+            <option value="480p">480p</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <h2>Subtitles</h2>
+        <div class="setting-row">
+          <div><strong>Auto-download subtitles</strong><p>Fetch matching subtitles as soon as download begins</p></div>
+          <label class="switch"><input type="checkbox" data-setting="autoDownloadSubtitles"><span></span></label>
+        </div>
+        <div class="setting-row">
+          <div><strong>Subtitle language</strong><p>Preferred language for automatic subtitle downloads</p></div>
+          <select data-setting="subtitleLanguage">
+            <option value="en">English</option>
+            <option value="es">Spanish</option>
+            <option value="fr">French</option>
+            <option value="de">German</option>
+            <option value="pt">Portuguese</option>
+            <option value="ja">Japanese</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <h2>Data</h2>
+        <div class="setting-row">
+          <div><strong>Clear metadata cache</strong><p>Remove cached poster art and movie metadata</p></div>
+          <button class="btn-outline-danger" id="clearCacheBtn">Clear Cache</button>
+        </div>
+        <div class="setting-row">
+          <div><strong>Export settings</strong><p>Save your current configuration as a JSON file</p></div>
+          <button class="btn-outline" id="exportSettingsBtn">Export</button>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <h2>Advanced</h2>
+        <div class="setting-row">
+          <div><strong>Backend URL</strong><p>Address of your local PyFlix backend</p></div>
+          <input id="backendUrl" spellcheck="false" value="http://127.0.0.1:8000/api" disabled />
+        </div>
+      </div>
+
+      <button class="btn-primary btn-save" id="saveSettingsBtn">Save Changes</button>
+      <div id="saveToast" class="save-toast hidden">Saved</div>
+    </section>
+
+  </main>
+
+  <!-- PLAYER OVERLAY -->
+  <div id="playerOverlay" class="player-overlay hidden">
+    <video id="videoEl"></video>
+
+    <div class="player-controls" id="playerControls">
+      <div class="player-top">
+        <span id="playerTitle"></span>
+        <button id="playerClose" title="Close (Esc)">
+            <img src="icons/icons8-close-96.png" class="rail-icons">
+        </button>
+      </div>
+
+      <div class="player-center-hint" id="playerCenterHint"></div>
+
+      <div class="player-bottom">
+        <input type="range" id="seekBar" class="seek-bar" min="0" max="100" value="0" step="0.1" />
+        <div class="player-row">
+          <button id="btnPrev" title="Previous (B)">
+              <img src="icons/icons8-skip-to-start-64.png" class="rail-icons">
+          </button>
+          <button id="btnSkipBack" title="-10s (←)">
+              <img src="icons/icons8-rewind-64.png" class="rail-icons">
+          </button>
+          <button id="btnPlayPause" title="Play/Pause (Space)">
+              <img src="icons/icons8-pause-64.png" class="rail-icons">
+          </button>
+          <button id="btnSkipFwd" title="+10s (→)">
+              <img src="icons/icons8-fast-forward-64.png" class="rail-icons">
+          </button>
+          <button id="btnNext" title="Next (N)">
+              <img src="icons/icons8-end-64.png" class="rail-icons">
+          </button>
+
+          <span class="time-display" id="timeDisplay">0:00 / 0:00</span>
+
+          <div class="player-spacer"></div>
+
+          <button id="btnSubtitle" title="Toggle subtitles (C)">
+              <img src="icons/icons8-cc-50.png" class="rail-icons">
+          </button>
+          <div class="subtitle-delay" title="Subtitle delay ([ ])">
+            <span id="subDelayDisplay">0ms</span>
+          </div>
+          <button id="btnVolume" title="Mute (M)">
+              <img src="icons/icons8-voice-64.png" class="rail-icons">
+          </button>
+          <input type="range" id="volumeBar" min="0" max="100" value="100" />
+          <select id="speedSelect" title="Playback speed">
+            <option value="0.5">0.5x</option>
+            <option value="0.75">0.75x</option>
+            <option value="1" selected>1x</option>
+            <option value="1.25">1.25x</option>
+            <option value="1.5">1.5x</option>
+            <option value="2">2x</option>
+          </select>
+          <button id="btnPip" title="Picture-in-Picture (Shift+P)">
+              <img src="icons/icons8-picture-in-picture-alternative-96.png" class="rail-icons">
+          </button>
+          <button id="btnFullscreen" title="Fullscreen (F)">
+              <img src="icons/icons8-fullscreen-96.png" class="rail-icons">
+          </button>
+          <button id="btnShortcuts" title="Keyboard shortcuts (?)">
+              <img src="icons/icons8-question-mark-64.png" class="rail-icons">
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="shortcutsOverlay" class="shortcuts-overlay hidden">
+      <h3>Keyboard shortcuts</h3>
+      <div class="shortcuts-grid">
+        <span>Space</span><span>Play / Pause</span>
+        <span>← / →</span><span>Seek -10s / +10s</span>
+        <span>↑ / ↓</span><span>Volume +5% / -5%</span>
+        <span>F</span><span>Fullscreen</span>
+        <span>M</span><span>Mute</span>
+        <span>C</span><span>Toggle subtitles</span>
+        <span>[ / ]</span><span>Subtitle delay -100ms / +100ms</span>
+        <span>N / B</span><span>Next / Previous track</span>
+        <span>Shift+P</span><span>Picture-in-Picture</span>
+        <span>Esc</span><span>Close player</span>
+        <span>?</span><span>Toggle this panel</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+<script src="renderer.js"></script>
+<script src="player.js"></script>
+</body>
+</html>

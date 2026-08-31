@@ -1,0 +1,12 @@
+regex
+fastapi
+uvicorn
+pydantic
+pydantic-settings
+dotenv
+httpx
+tmdbsimple
+qbittorrent
+bencode-py
+guessit 
+groq

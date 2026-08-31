@@ -1,0 +1,39 @@
+Duplicate check before searching — check get_torrent_by_name before running the full Groq→TMDB→Jackett pipeline; short-circuit with "already downloading/downloaded" if found.
+Cache TMDB + Jackett results briefly — avoid re-burning Groq/TMDB/Jackett calls on repeat searches of the same title.
+Sort results by quality — your first request; needs a defined quality ranking (e.g. resolution tiers from extract_quality) exposed as a sort option in /search.
+Show movie/show poster images — pull poster_path from TMDB and return it in ShowInfo/SearchResponse for the frontend to render.
+Auto-fallback on dead torrents — if the top pick has 0 seeders or fails to resolve, automatically try the next-ranked candidate.
+Live progress via WebSocket — replace polling /status with a push-based endpoint.
+Trending/Popular browse endpoint — TMDB /trending or /popular so users can browse instead of only searching.
+Batch/season download — loop the existing per-episode pipeline across a whole season.
+Watchlist — lightweight local store (SQLite) for saved titles.
+Subtitle auto-fetch — OpenSubtitles fallback when a torrent has no subs.
+Disk space check — fail fast with a clear message before handing off to qBittorrent.
+Advanced AI integration
+
+
+
+
+
+
+
+------------WebSocket Polling tip-----------------
+
+function trackDownload(torrentHash, onUpdate, onDone, onError) {
+  const ws = new WebSocket(`ws://localhost:8000/api/ws/status?torrent_hash=${torrentHash}`);
+
+  ws.onmessage = (event) => {
+    const status = JSON.parse(event.data);
+    if (status.error) {
+      onError(status.error);
+      return;
+    }
+    onUpdate(status); // { name, hash, progress, state, dlspeed_kb, eta_seconds, size_gb }
+    if (status.progress >= 100) onDone(status);
+  };
+
+  ws.onerror = () => onError("Connection to backend lost");
+  ws.onclose = () => { /* socket closed — either done, or backend restarted */ };
+
+  return ws; // caller can ws.close() when the user closes the download modal
+}
