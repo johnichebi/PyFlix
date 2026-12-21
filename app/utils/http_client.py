@@ -1,6 +1,7 @@
 
 import asyncio
 import httpx
+from app.utils.search_timing import timed_stage
 
 _client: httpx.AsyncClient | None = None
 
@@ -37,17 +38,20 @@ async def get_with_retry(
     timeout: float = 10.0,
     retries: int = 2,
     backoff: float = 0.5,
+    trace_name: str = "http",
 ) -> httpx.Response:
     client = get_client()
     last_exc: Exception | None = None
 
     for attempt in range(retries + 1):
         try:
-            return await client.get(url, params=params, headers=headers, timeout=timeout)
+            with timed_stage(f"{trace_name}.http.attempt", attempt=attempt + 1):
+                return await client.get(url, params=params, headers=headers, timeout=timeout)
         except _RETRYABLE_EXCEPTIONS as e:
             last_exc = e
             if attempt < retries:
-                await asyncio.sleep(backoff * (2 ** attempt))
+                with timed_stage(f"{trace_name}.http.backoff", attempt=attempt + 1):
+                    await asyncio.sleep(backoff * (2 ** attempt))
                 continue
 
     raise last_exc

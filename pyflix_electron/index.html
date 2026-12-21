@@ -16,13 +16,13 @@
     <div class="rail-logo">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M17 2 12 7 7 2"/></svg>
     </div>
-    <button class="rail-btn active" data-view="home" title="Home">
+    <button class="rail-btn active" data-view="home" title="Home" aria-current="page">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/></svg>
     </button>
     <button class="rail-btn" data-view="discover" title="Discover">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12Z"/></svg>
     </button>
-    <button class="rail-btn" data-view="saved" title="Saved">
+    <button class="rail-btn" data-view="saved" title="Bookmarks" aria-label="Bookmarks">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>
       <span class="rail-badge hidden" id="savedBadge">0</span>
     </button>
@@ -39,23 +39,30 @@
   <main class="content">
 
     <!-- HOME / SEARCH -->
-    <section class="view active" data-view="home">
-      <div class="outer">
-        <div id="searchMessage" class="message hidden">
-          <span id="msg-text"></span>
-          <button id="msg-close" class="msg-close" aria-label="Dismiss">&times;</button>
-        </div>
-      </div>
+    <section class="view home-screen active" data-view="home">
       <div class="home-hero">
         <h1>Find any movie.</h1>
         <p>High quality torrents from the swarm.</p>
         <form id="searchForm" class="search-bar">
           <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-          <input id="searchQuery" placeholder="Search titles, directors, or IMDB IDs..." autocomplete="off" />
-          <button class="search-submit" type="submit">
+          <input id="searchQuery" aria-label="Search titles" placeholder="Search titles, directors, or IMDB IDs..." autocomplete="off" />
+          <button class="search-submit" type="submit" aria-label="Search">
               <img src="icons/icons8-send-60.png" class="rail-icons">
           </button>
         </form>
+      </div>
+      <section id="homePopular" class="home-popular" aria-labelledby="homePopularTitle">
+        <h2 id="homePopularTitle">Popular movies</h2>
+        <div id="homePopularGrid" class="home-popular-grid" aria-busy="true"></div>
+        <p id="homePopularMessage" class="home-popular-message" role="status">Loading popular movies…</p>
+        <div class="home-popular-actions">
+          <button id="homePopularRetry" class="home-popular-retry hidden" type="button">Try again</button>
+          <button id="homeSeeMore" class="home-see-more" type="button">See more <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+        </div>
+      </section>
+      <div id="searchMessage" class="message hidden" role="status" aria-live="polite">
+        <span class="message-text"></span>
+        <button class="msg-close" type="button" aria-label="Dismiss">&times;</button>
       </div>
       <div id="showBanner" class="show-banner hidden"></div>
         
@@ -75,24 +82,27 @@
           <button class="seg" data-value="1080p">1080p</button>
         </div>
       </div>
-      <div id="discoverMessage" class="message hidden"></div>
+      <div id="discoverMessage" class="message hidden" role="status" aria-live="polite">
+        <span class="message-text"></span>
+        <button class="msg-close" type="button" aria-label="Dismiss">&times;</button>
+      </div>
       <div id="discoverRows"></div>
     </section>
 
     <!-- SAVED -->
-    <section class="view" data-view="saved">
+      <section class="view library-view" data-view="saved">
       <div class="view-header">
-        <h1>Saved</h1>
+          <h1>Bookmarks</h1>
         <p id="savedCount">0 titles bookmarked</p>
       </div>
       <div id="savedList" class="stack-list"></div>
     </section>
 
     <!-- DOWNLOADS -->
-    <section class="view" data-view="downloads">
+      <section class="view library-view" data-view="downloads">
       <div class="view-header">
         <h1>Downloads</h1>
-        <p>Manage your active and completed transfers</p>
+          <p id="downloadsCount">0 tracked transfers</p>
       </div>
       <div id="downloadsListEl" class="stack-list"></div>
     </section>

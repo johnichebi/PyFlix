@@ -6,7 +6,7 @@ pydantic-settings
 dotenv
 httpx
 tmdbsimple
-qbittorrent
+qbittorrent-api
 bencode-py
 guessit 
 groq

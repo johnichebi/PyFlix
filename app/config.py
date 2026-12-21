@@ -16,6 +16,13 @@ class Settings(BaseSettings):
     APP_HOST:str = '0.0.0.0'
     APP_PORT:int= 8000
     FORCE_IPV4_DNS: bool = False
+    SEARCH_INDEXER_TIMEOUT: float = 6.0
+    SEARCH_INDEXER_DEADLINE: float = 8.0
+    SEARCH_INDEXER_CONCURRENCY: int = 6
+    SEARCH_DOWNLOAD_CHECK_WAIT: float = 0.25
+    SEARCH_USE_GROQ_RANKING: bool = False
+    SEARCH_GROQ_TIMEOUT: float = 3.0
+    SEARCH_PARSE_TIMEOUT: float = 4.0
 
     class Config:
         env_file = os.path.join(os.path.dirname(__file__), ".env")

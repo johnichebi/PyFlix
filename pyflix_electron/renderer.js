@@ -166,8 +166,15 @@ function wireSettingsForm() {
 // ══════════════════════════════════════════════════════════════════════
 document.querySelectorAll('.rail-btn[data-view]').forEach(btn => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.rail-btn').forEach(b => b.classList.toggle('active', b === btn));
+    const changedView = !btn.classList.contains('active');
+    document.querySelectorAll('.rail-btn').forEach(b => {
+      b.classList.toggle('active', b === btn);
+      if (b === btn) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.dataset.view === btn.dataset.view));
+    if (changedView) document.querySelector('.content').scrollTop = 0;
+    if (btn.dataset.view === 'home') loadHomePopular();
   });
 });
 
@@ -184,6 +191,8 @@ const searchForm = document.getElementById('searchForm');
 const searchMessage = document.getElementById('searchMessage');
 const showBanner = document.getElementById('showBanner');
 const searchResults = document.getElementById('searchResults');
+const searchQuery = document.getElementById('searchQuery');
+const homePopular = document.getElementById('homePopular');
 
 searchForm.addEventListener('submit', (e) => {
   e.preventDefault();
@@ -191,78 +200,95 @@ searchForm.addEventListener('submit', (e) => {
   if (query) runSearch(query);
 });
 
+let activeSearchController = null;
+
+searchQuery.addEventListener('input', () => {
+  if (searchQuery.value.trim()) return;
+  if (activeSearchController) activeSearchController.abort();
+  activeSearchController = null;
+  lastSearchResponse = null;
+  searchResults.replaceChildren();
+  hide(searchMessage);
+  hide(showBanner);
+  homePopular.classList.remove('hidden');
+  loadHomePopular();
+});
+
 async function runSearch(query) {
+  if (activeSearchController) activeSearchController.abort();
+  const controller = new AbortController();
+  activeSearchController = controller;
+  hide(homePopular);
   hide(searchMessage);
   hide(showBanner);
   searchResults.innerHTML = `
-  <div class="search-loading">
+    <div class="search-loading">
       <div class="loader"></div>
       <p>Searching torrents...</p>
-  </div>
+    </div>
   `;
-//New UI
-function showMessage(el, text, isError = false, autoHideMs = null) {
-  // build inner structure once, if not already present
-  if (!el.querySelector('.msg-text')) {
-    el.innerHTML = `
-      <span class="msg-text"></span>
-      <button class="msg-close" aria-label="Dismiss">&times;</button>
-    `;
-    el.querySelector('.msg-close').addEventListener('click', () => hideMessage(el));
-  }
 
-  el.querySelector('.msg-text').textContent = text;
-  el.classList.toggle('error', isError);
-  el.classList.toggle('info', !isError);
-
-  el.classList.remove('hidden');
-  void el.offsetWidth; // force reflow so transition fires
-  el.classList.add('show');
-
-  // clear any previous auto-hide timer
-  if (el._hideTimeout) clearTimeout(el._hideTimeout);
-  if (autoHideMs) {
-    el._hideTimeout = setTimeout(() => hideMessage(el), autoHideMs);
-  }
-}
-
-function hideMessage(el) {
-  el.classList.remove('show');
-  el.addEventListener('transitionend', () => {
-    el.classList.add('hidden');
-  }, { once: true });
-}
-
-
-
-
+  const body = JSON.stringify({
+    query,
+    sort_by: 'seeders',
+    resolution: Settings.get('defaultQuality') || null
+  });
+  const options = {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+    signal: controller.signal
+  };
+  let completed = false;
+  const handleEvent = (event) => {
+    if (controller.signal.aborted) return;
+    if (event.type === 'error') {
+      searchResults.innerHTML = '';
+      showMessage(searchMessage, event.message || 'Search failed', true);
+      completed = true;
+    } else if (event.type === 'progress') {
+      showMessage(searchMessage, `Searched ${event.completed} of ${event.total} indexers...`, false);
+    } else if (event.data) {
+      lastSearchResponse = event.data;
+      renderSearchResponse(event.data);
+      if (event.type === 'metadata') showMessage(searchMessage, 'Searching indexers...', false);
+      if (event.type === 'complete') completed = true;
+    }
+  };
 
   try {
-    const res = await fetch(`${apiBase()}/search`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        query,
-        sort_by: 'seeders',
-        resolution: Settings.get('defaultQuality') || null
-      })
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      showMessage(searchMessage, err.detail || `Search failed (${res.status})`, true);
+    let res = await fetch(`${apiBase()}/search/stream`, options);
+    if (res.status === 404) {
+      res = await fetch(`${apiBase()}/search`, options);
+      if (!res.ok) throw new Error('Search failed');
+      handleEvent({ type: 'complete', data: await res.json() });
       return;
     }
+    if (!res.ok || !res.body) throw new Error('Search failed');
 
-    const data = await res.json();
-    lastSearchResponse = data;
-    renderSearchResponse(data);
-  } catch {
-    showMessage(searchMessage, `Couldn't reach the backend at ${apiBase()} — is it running?`, true);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+      for (const line of lines) if (line.trim()) handleEvent(JSON.parse(line));
+      if (done) break;
+    }
+    if (buffer.trim()) handleEvent(JSON.parse(buffer));
+    if (!completed && !controller.signal.aborted) {
+      showMessage(searchMessage, 'Search ended before all results arrived.', true);
+    }
+  } catch (error) {
+    if (controller.signal.aborted) return;
+    searchResults.innerHTML = '';
+    showMessage(searchMessage, `Search failed. Check the backend at ${apiBase()}.`, true);
+  } finally {
+    if (activeSearchController === controller) activeSearchController = null;
   }
 }
-
-
 
 function renderSearchResponse(data) {
   if (data.message) showMessage(searchMessage, data.message, false);
@@ -275,12 +301,17 @@ function renderSearchResponse(data) {
 
   if (data.show) {
     showBanner.classList.remove('hidden');
-    const poster = data.show.poster_url ? `<img src="${data.show.poster_url}" alt="" />` : '';
+    const poster = data.show.poster_url
+      ? `<img src="${data.show.poster_url}" alt="" />`
+      : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+           <rect x="3" y="4" width="18" height="16" rx="2"/>
+           <path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>
+         </svg>`;
     const epLine = data.episode
       ? `<p><strong>S${pad(data.episode.season)}E${pad(data.episode.episode)}</strong> — ${escapeHtml(data.episode.title || '')}</p>`
       : '';
     showBanner.innerHTML = `
-      ${poster}
+      <div class="show-banner-poster" aria-hidden="true">${poster}</div>
       <div class="show-banner-info">
         <h3>${escapeHtml(data.show.title)} ${data.show.year ? `(${data.show.year})` : ''}</h3>
         ${epLine}
@@ -297,7 +328,12 @@ function renderResultRow(r) {
   row.className = 'result-row';
   const isSaved = Saved.has(r.title);
   row.innerHTML = `
-    <div class="result-thumb"></div>
+      <div class="result-thumb" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="16" rx="2"/>
+          <path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>
+        </svg>
+      </div>
     <div class="result-info">
       <div class="result-title">${escapeHtml(r.title)}</div>
       <div class="result-meta">
@@ -337,11 +373,12 @@ function renderResultRow(r) {
     });
     e.currentTarget.classList.toggle('bookmarked');
   });
-  row.querySelector('.btn-get').addEventListener('click', (e) => downloadResult(r, e.target));
+  row.querySelector('.btn-get').addEventListener('click', (e) => downloadResult(r, e.currentTarget));
   return row;
 }
 
 async function downloadResult(result, buttonEl) {
+  const originalMarkup = buttonEl.innerHTML;
   buttonEl.disabled = true;
   buttonEl.textContent = 'Starting…';
 
@@ -371,7 +408,6 @@ async function downloadResult(result, buttonEl) {
     const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
-      buttonEl.textContent = 'Failed';
       showMessage(searchMessage, data.detail || `Download failed (${res.status})`, true);
       return;
     }
@@ -380,9 +416,10 @@ async function downloadResult(result, buttonEl) {
     if (data.torrent_hash) trackDownload(data.torrent_hash, result.title);
     goToView('downloads');
   } catch {
-    buttonEl.disabled = false;
-    buttonEl.textContent = '↓ Get';
     showMessage(searchMessage, `Couldn't reach the backend at ${apiBase()}`, true);
+  } finally {
+    buttonEl.disabled = false;
+    buttonEl.innerHTML = originalMarkup;
   }
 }
 
@@ -413,41 +450,68 @@ const Saved = {
   }
 };
 
+const LIBRARY_ICONS = {
+  bookmark: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>`,
+  download: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></svg>`,
+  search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>`,
+  trash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10v7m4-7v7"/></svg>`,
+  play: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m8 4 12 8-12 8z"/></svg>`
+};
+
+function renderLibraryEmpty(list, kind) {
+  const bookmarks = kind === 'bookmarks';
+  list.innerHTML = `
+    <div class="library-empty">
+      <div class="library-empty-icon" aria-hidden="true">${bookmarks ? LIBRARY_ICONS.bookmark : LIBRARY_ICONS.download}</div>
+      <h2>${bookmarks ? 'No bookmarks yet' : 'No downloads yet'}</h2>
+      <p>${bookmarks ? 'Save a title from Search or Discover to find it here later.' : 'Choose a title in Search to start a download. Your transfers will appear here.'}</p>
+      <button class="library-search" type="button">${LIBRARY_ICONS.search} Search titles</button>
+    </div>
+  `;
+  list.querySelector('.library-search').addEventListener('click', () => {
+    goToView('home');
+    document.getElementById('searchQuery').focus();
+  });
+}
+
 function renderSaved() {
   const list = document.getElementById('savedList');
   const items = Saved._items;
   document.getElementById('savedCount').textContent = `${items.length} title${items.length === 1 ? '' : 's'} bookmarked`;
   list.innerHTML = '';
-
-  if (items.length === 0) {
-    list.innerHTML = '<p class="downloads-empty">Nothing saved yet — bookmark a title from Search or Discover.</p>';
+  if (!items.length) {
+    renderLibraryEmpty(list, 'bookmarks');
     return;
   }
 
   items.forEach(item => {
-    const card = document.createElement('div');
-    card.className = 'stack-card';
+    const hasSource = Boolean(item.magnet || item.link);
+    const card = document.createElement('article');
+    card.className = 'stack-card saved-card';
     card.innerHTML = `
-      <div class="stack-thumb" style="${item.poster_url ? `background-image:url('${item.poster_url}');background-size:cover;background-position:center` : ''}">
+      <div class="stack-thumb" aria-hidden="true">
+        ${LIBRARY_ICONS.bookmark}
+        ${item.poster_url ? '<img alt="" loading="lazy">' : ''}
         ${item.resolution ? `<span class="res-tag">${escapeHtml(item.resolution)}</span>` : ''}
       </div>
       <div class="stack-info">
         <h3>${escapeHtml(item.title)}</h3>
-        <div class="meta">${item.year || ''} ${item.rating ? `· <strong>${item.rating.toFixed(1)}</strong>` : ''}</div>
+        <div class="meta">${item.year ? escapeHtml(item.year) : ''}${item.rating ? ` <span class="stack-rating">★ ${Number(item.rating).toFixed(1)}</span>` : ''}</div>
       </div>
       <div class="stack-actions">
-        <button class="btn-download">
-          <img src = "icons/icons8-download-48.png" class="stack-icons"> Download
-        </button>
-        <button class="btn-trash">
-          <svg class="trash-icon" viewBox="0 0 32 32">
-              <path d="M 11 2 L 11 4 L 21 4 L 21 2 L 11 2 z M 4 6 L 4 8 L 28 8 L 28 6 L 4 6 z M 7.9921875 9.875 L 6.0078125 10.125 C 6.0078125 10.125 7 18.074074 7 27 L 7 28 L 25 28 L 25 27 C 25 18.074074 25.992188 10.125 25.992188 10.125 L 24.007812 9.875 C 24.007812 9.875 23.120303 17.398914 23.042969 26 L 8.9570312 26 C 8.8796974 17.398914 7.9921875 9.875 7.9921875 9.875 z M 12.986328 10.835938 L 11.013672 11.164062 C 11.013672 11.164062 12 17.111111 12 23 L 14 23 C 14 16.888889 12.986328 10.835936 12.986328 10.835938 z M 19.013672 10.835938 C 19.013672 10.835938 18 16.888889 18 23 L 20 23 C 20 17.111111 20.986328 11.164064 20.986328 11.164062 L 19.013672 10.835938 z"/>
-          </svg>
-        </button>
+        <button class="btn-download" type="button">${hasSource ? LIBRARY_ICONS.download : LIBRARY_ICONS.search} ${hasSource ? 'Download' : 'Search'}</button>
+        <button class="btn-trash" type="button" title="Remove bookmark" aria-label="Remove bookmark">${LIBRARY_ICONS.trash}</button>
       </div>
     `;
-    card.querySelector('.btn-trash').addEventListener('click', () => Saved.remove(item.key));
-    card.querySelector('.btn-download').addEventListener('click', (e) => downloadSavedItem(item, e.target));
+    const poster = card.querySelector('.stack-thumb img');
+    if (poster) {
+      poster.addEventListener('error', () => poster.remove(), { once: true });
+      poster.src = item.poster_url;
+    }
+    const remove = card.querySelector('.btn-trash');
+    remove.setAttribute('aria-label', `Remove bookmark: ${item.title}`);
+    remove.addEventListener('click', () => Saved.remove(item.key));
+    card.querySelector('.btn-download').addEventListener('click', e => downloadSavedItem(item, e.currentTarget));
     list.appendChild(card);
   });
 }
@@ -463,6 +527,7 @@ async function downloadSavedItem(item, buttonEl) {
     return;
   }
 
+  const originalMarkup = buttonEl.innerHTML;
   buttonEl.disabled = true;
   buttonEl.textContent = 'Starting…';
   try {
@@ -485,7 +550,7 @@ async function downloadSavedItem(item, buttonEl) {
     alert(`Couldn't reach the backend at ${apiBase()}`);
   } finally {
     buttonEl.disabled = false;
-    buttonEl.innerHTML = '<img src = "icons/icons8-download-48.png" class="rail-icons">';
+    buttonEl.innerHTML = originalMarkup;
   }
 }
 
@@ -508,13 +573,13 @@ const Downloads = {
 };
 
 const activeSockets = new Map();
+const downloadStatuses = new Map();
 
 const completedHashes = new Set();
 
 function trackDownload(hash, title) {
   Downloads.add(hash, title);
   renderDownloadsList();
-  openSocketFor(hash);
 }
 
 async function deleteDownload(hash) {
@@ -536,6 +601,7 @@ async function deleteDownload(hash) {
  
   const ws = activeSockets.get(hash);
   if (ws) { ws.close(); activeSockets.delete(hash); }
+  downloadStatuses.delete(hash);
   completedHashes.delete(hash);
  
   Downloads._items = Downloads._items.filter(i => i.hash !== hash);
@@ -548,81 +614,111 @@ async function deleteDownload(hash) {
 
 function renderDownloadsList() {
   const list = document.getElementById('downloadsListEl');
+  const count = Downloads._items.length;
+  document.getElementById('downloadsCount').textContent = `${count} tracked transfer${count === 1 ? '' : 's'}`;
   list.innerHTML = '';
-
-  if (Downloads._items.length === 0) {
-    list.innerHTML = '<p class="downloads-empty">Nothing downloading yet.</p>';
+  if (!count) {
+    renderLibraryEmpty(list, 'downloads');
     return;
   }
 
   Downloads._items.forEach(({ hash, title }) => {
-    const card = document.createElement('div');
+    const card = document.createElement('article');
     card.className = 'stack-card download-card';
     card.id = `dl-${hash}`;
     card.innerHTML = `
       <div class="d-head">
-        <span class="d-title">${escapeHtml(title)}</span>
-        <div class="d-wrapper">
-          <button class="btn-play hidden">
-            <img src="icons/icons8-play-64.png" class="rail-icons">
-            Play
-          </button>
-          <button class="btn-trash" title="Remove">
-              <svg class="trash-icon" viewBox="0 0 32 32">
-                  <path d="M 11 2 L 11 4 L 21 4 L 21 2 L 11 2 z M 4 6 L 4 8 L 28 8 L 28 6 L 4 6 z M 7.9921875 9.875 L 6.0078125 10.125 C 6.0078125 10.125 7 18.074074 7 27 L 7 28 L 25 28 L 25 27 C 25 18.074074 25.992188 10.125 25.992188 10.125 L 24.007812 9.875 C 24.007812 9.875 23.120303 17.398914 23.042969 26 L 8.9570312 26 C 8.8796974 17.398914 7.9921875 9.875 7.9921875 9.875 z M 12.986328 10.835938 L 11.013672 11.164062 C 11.013672 11.164062 12 17.111111 12 23 L 14 23 C 14 16.888889 12.986328 10.835936 12.986328 10.835938 z M 19.013672 10.835938 C 19.013672 10.835938 18 16.888889 18 23 L 20 23 C 20 17.111111 20.986328 11.164064 20.986328 11.164062 L 19.013672 10.835938 z"/>
-              </svg>
-          </button>
+        <h3 class="d-title">${escapeHtml(title)}</h3>
+        <div class="stack-actions">
+          <button class="btn-play hidden" type="button">${LIBRARY_ICONS.play} Play</button>
+          <button class="btn-trash" type="button" title="Remove transfer" aria-label="Remove transfer">${LIBRARY_ICONS.trash}</button>
         </div>
-
       </div>
-      <div class="download-bar"><div class="download-bar-fill" style="width:0%"></div></div>
-      <div class="d-meta"><span class="d-state">connecting…</span><span class="d-speed"></span></div>
+      <div class="download-bar" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="download-bar-fill"></div>
+      </div>
+      <div class="d-meta">
+        <span class="d-state">Connecting…</span>
+        <span class="d-stats"><span class="d-speed"></span><span class="d-percent">0%</span></span>
+      </div>
     `;
     card.querySelector('.btn-play').addEventListener('click', () => playTorrent(hash, title));
-    card.querySelector('.btn-trash').addEventListener('click', () => deleteDownload(hash));
+    const remove = card.querySelector('.btn-trash');
+    remove.setAttribute('aria-label', `Remove transfer: ${title}`);
+    remove.addEventListener('click', () => deleteDownload(hash));
     list.appendChild(card);
-    if (!activeSockets.has(hash)) openSocketFor(hash);
+    if (downloadStatuses.has(hash)) updateDownloadCard(card, downloadStatuses.get(hash));
+    if (!activeSockets.has(hash) && !(downloadStatuses.get(hash)?.progress >= 100)) openSocketFor(hash);
   });
 }
 
+function formatDownloadState(state) {
+  const labels = {
+    downloading: 'Downloading', stalledDL: 'Waiting for peers', queuedDL: 'Queued',
+    metaDL: 'Loading metadata', pausedDL: 'Paused', forcedDL: 'Downloading',
+    uploading: 'Seeding', stalledUP: 'Completed', queuedUP: 'Completed', pausedUP: 'Completed',
+    forcedUP: 'Seeding', checkingDL: 'Checking files', checkingUP: 'Checking files',
+    moving: 'Moving files', missingFiles: 'Missing files', error: 'Error'
+  };
+  return labels[state] || (state ? state.replace(/([a-z])([A-Z])/g, '$1 $2') : 'Connecting…');
+}
+
+function updateDownloadCard(card, status) {
+  if (status.error) {
+    card.classList.add('errored');
+    const bar = card.querySelector('.download-bar');
+    bar.removeAttribute('aria-valuenow');
+    bar.setAttribute('aria-valuetext', 'Progress unavailable');
+    card.querySelector('.d-state').textContent = 'Unavailable';
+    card.querySelector('.d-speed').textContent = '';
+    card.querySelector('.d-percent').textContent = '';
+    let error = card.querySelector('.d-error');
+    if (!error) {
+      error = document.createElement('div');
+      error.className = 'd-error';
+      card.appendChild(error);
+    }
+    error.textContent = status.error;
+    return;
+  }
+  card.classList.remove('errored');
+  card.querySelector('.d-error')?.remove();
+  const progress = Math.max(0, Math.min(100, Number(status.progress) || 0));
+  const bar = card.querySelector('.download-bar');
+  bar.removeAttribute('aria-valuetext');
+  bar.setAttribute('aria-valuenow', String(progress));
+  bar.querySelector('.download-bar-fill').style.width = `${progress}%`;
+  card.querySelector('.d-state').textContent = progress >= 100 ? 'Completed' : formatDownloadState(status.state);
+  card.querySelector('.d-percent').textContent = `${progress}%`;
+  const speed = Number(status.dlspeed_kb) || 0;
+  card.querySelector('.d-speed').textContent = speed >= 1024 ? `${(speed / 1024).toFixed(1)} MB/s` : speed > 0 ? `${speed} KB/s` : '';
+  card.querySelector('.btn-play').classList.toggle('hidden', progress < 100);
+}
+
 function openSocketFor(hash) {
-  const card = document.getElementById(`dl-${hash}`);
+  if (activeSockets.has(hash)) return;
   const ws = new WebSocket(`${wsBase()}/ws/status?torrent_hash=${encodeURIComponent(hash)}`);
   activeSockets.set(hash, ws);
 
-  ws.onmessage = (event) => {
+  ws.onmessage = event => {
     const status = JSON.parse(event.data);
-    const c = document.getElementById(`dl-${hash}`);
-    if (!c) return;
-
-    if (status.error) {
-      c.classList.add('errored');
-      c.querySelector('.d-state').textContent = 'error';
-      let errEl = c.querySelector('.d-error');
-      if (!errEl) { errEl = document.createElement('div'); errEl.className = 'd-error'; c.appendChild(errEl); }
-      errEl.textContent = status.error;
-      return;
-    }
-
-    c.querySelector('.download-bar-fill').style.width = `${status.progress}%`;
-    c.querySelector('.d-state').textContent = `${status.state} — ${status.progress}%`;
-    c.querySelector('.d-speed').textContent = status.dlspeed_kb > 0 ? `${status.dlspeed_kb} KB/s` : '';
-
-    if (status.progress >= 100) {
-      c.querySelector('.btn-play').classList.remove('hidden');
-      if (!completedHashes.has(hash)) {
-        const titleEl = c.querySelector('.d-title');
-        notify('Download complete', titleEl ? titleEl.textContent : 'Your download has finished');
-      }
+    downloadStatuses.set(hash, status);
+    const card = document.getElementById(`dl-${hash}`);
+    if (card) updateDownloadCard(card, status);
+    if (!status.error && status.progress >= 100 && !completedHashes.has(hash)) {
+      notify('Download complete', card?.querySelector('.d-title')?.textContent || 'Your download has finished');
       completedHashes.add(hash);
     }
   };
-
   ws.onerror = () => {
-    const c = document.getElementById(`dl-${hash}`);
-    if (c) { c.classList.add('errored'); c.querySelector('.d-state').textContent = 'connection lost'; }
+    const status = { error: 'Connection lost' };
+    downloadStatuses.set(hash, status);
+    const card = document.getElementById(`dl-${hash}`);
+    if (card) updateDownloadCard(card, status);
   };
-  ws.onclose = () => activeSockets.delete(hash);
+  ws.onclose = () => {
+    if (activeSockets.get(hash) === ws) activeSockets.delete(hash);
+  };
 }
 
 async function playTorrent(hash, title) {
@@ -709,18 +805,114 @@ function pickRecommendationSeed() {
   };
 }
 
-async function fetchDiscoverRow(row) {
-  try {
-    const params = new URLSearchParams({ category: row.category, media_type: row.media_type });
-    if (row.tmdb_id) params.set('tmdb_id', row.tmdb_id);
-    const res = await fetch(`${apiBase()}/browse?${params.toString()}`);
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data.items || [];
-  } catch {
-    return null;
-  }
+const browseRequests = new Map();
+
+function fetchDiscoverRow(row) {
+  const params = new URLSearchParams({ category: row.category, media_type: row.media_type });
+  if (row.tmdb_id) params.set('tmdb_id', row.tmdb_id);
+  const url = `${apiBase()}/browse?${params.toString()}`;
+  if (browseRequests.has(url)) return browseRequests.get(url);
+
+  const request = (async () => {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data.items || [];
+    } catch {
+      return null;
+    }
+  })().finally(() => browseRequests.delete(url));
+  browseRequests.set(url, request);
+  return request;
 }
+
+let homePopularSource = null;
+let homePopularRequest = null;
+
+function renderHomePopularCard(item) {
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'home-popular-card';
+  card.setAttribute('aria-label', `Search for ${item.title}`);
+
+  const thumb = document.createElement('span');
+  thumb.className = 'home-popular-thumb';
+  const image = document.createElement('img');
+  image.alt = '';
+  image.decoding = 'async';
+  image.addEventListener('error', () => {
+    thumb.classList.add('fallback');
+    thumb.textContent = item.title;
+  }, { once: true });
+  image.src = item.poster_url;
+  thumb.appendChild(image);
+
+  const title = document.createElement('span');
+  title.className = 'home-popular-name';
+  title.textContent = item.title;
+  card.append(thumb, title);
+  if (item.year) {
+    const year = document.createElement('span');
+    year.className = 'home-popular-year';
+    year.textContent = item.year;
+    card.appendChild(year);
+  }
+  card.addEventListener('click', () => {
+    searchQuery.value = item.title;
+    runSearch(item.title);
+  });
+  return card;
+}
+
+function loadHomePopular() {
+  const source = apiBase();
+  if (homePopularSource === source || homePopularRequest?.source === source) return;
+
+  const grid = document.getElementById('homePopularGrid');
+  const message = document.getElementById('homePopularMessage');
+  const retry = document.getElementById('homePopularRetry');
+  const request = { source };
+  homePopularSource = null;
+  homePopularRequest = request;
+  grid.setAttribute('aria-busy', 'true');
+  grid.replaceChildren(...Array.from({ length: 3 }, () => {
+    const placeholder = document.createElement('span');
+    placeholder.className = 'home-popular-placeholder';
+    placeholder.setAttribute('aria-hidden', 'true');
+    return placeholder;
+  }));
+  message.textContent = 'Loading popular movies…';
+  message.classList.remove('hidden');
+  hide(retry);
+
+  fetchDiscoverRow({ category: 'popular', media_type: 'movie' }).then(items => {
+    if (homePopularRequest !== request) return;
+    const unique = new Map();
+    for (const item of items || []) {
+      if (item.id && item.title && item.poster_url) unique.set(item.id, item);
+    }
+    const picks = [...unique.values()];
+    for (let i = picks.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [picks[i], picks[j]] = [picks[j], picks[i]];
+    }
+    grid.replaceChildren(...picks.slice(0, 3).map(renderHomePopularCard));
+    grid.setAttribute('aria-busy', 'false');
+    if (picks.length) {
+      homePopularSource = source;
+      hide(message);
+    } else {
+      message.textContent = 'Popular movies are unavailable right now.';
+      retry.classList.remove('hidden');
+    }
+  }).finally(() => {
+    if (homePopularRequest === request) homePopularRequest = null;
+  });
+}
+
+document.getElementById('homeSeeMore').addEventListener('click', () => goToView('discover'));
+document.getElementById('homePopularRetry').addEventListener('click', loadHomePopular);
 
 async function runDiscover() {
   const container = document.getElementById('discoverRows');
@@ -889,10 +1081,13 @@ buttons.forEach(btn => {
 // ══════════════════════════════════════════════════════════════════════
 function hide(el) { el.classList.add('hidden'); }
 function showMessage(el, text, isError) {
-  el.textContent = text;
+  el.querySelector('.message-text').textContent = text;
   el.classList.remove('hidden');
   el.classList.toggle('error', !!isError);
 }
+document.querySelectorAll('.msg-close').forEach(button => {
+  button.addEventListener('click', () => hide(button.closest('.message')));
+});
 function pad(n) { return String(n).padStart(2, '0'); }
 function escapeHtml(str) {
   const div = document.createElement('div');
@@ -926,4 +1121,5 @@ Downloads.load();
 renderDownloadsList();
 
 updateBadges();
+loadHomePopular();
 runDiscover();
