@@ -1,0 +1,8 @@
+# Local search profiling reports can contain queries and indexer names.
+/profiles/
+__pycache__/
+*.py[cod]
+
+# Electron dependencies and build output
+/pyflix_electron/node_modules/
+/pyflix_electron/dist/

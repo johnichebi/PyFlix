@@ -4,6 +4,7 @@ import re
 import time
 import os
 import shutil
+from app.utils.search_timing import timed_stage
 
 class QBittorrentUnavailable(Exception):
     pass
@@ -15,7 +16,8 @@ def get_client()-> qbittorrentapi.Client:
         password=settings.QB_PASSWORD
     )
     try:
-        client.auth_log_in()
+        with timed_stage("qbittorrent.login"):
+            client.auth_log_in()
     except qbittorrentapi.exceptions.APIConnectionError as e:
         raise QBittorrentUnavailable(f"Can't reach qBittorrent at {settings.QB_HOST}") from e
     return client
@@ -341,24 +343,17 @@ def add_torrent_with_fallback(
     return {"success": False, "message": f"All candidates failed — {last_error}"}
 
 def find_existing_download(show_title, season, episode):
-    from app.services.jackett import normalize_episode_string
+    return match_existing_download(list_download_snapshots(), show_title, season, episode)
 
+
+def list_download_snapshots():
+    """Fetch only the fields needed for duplicate detection."""
     client = get_client()
     try:
-        all_torrents = client.torrents_info()
-        title_key = show_title.lower().replace(" ", "")
-
-        for t in all_torrents:
-            name_key = t.name.lower().replace(" ", "")
-            if title_key not in name_key:
-                continue
-
-            if season and episode:
-                s, e = normalize_episode_string(t.name)
-                if s != season or e != episode:
-                    continue
-
-            return {
+        with timed_stage("qbittorrent.list"):
+            torrents = client.torrents_info()
+        return [
+            {
                 "name": t.name,
                 "hash": t.hash,
                 "progress": round(t.progress * 100, 1),
@@ -367,9 +362,26 @@ def find_existing_download(show_title, season, episode):
                 "eta_seconds": t.eta,
                 "size_gb": round(t.size / (1024 ** 3), 2)
             }
-        return None
+            for t in torrents
+        ]
     finally:
-        client.auth_log_out()
+        with timed_stage("qbittorrent.logout"):
+            client.auth_log_out()
+
+
+def match_existing_download(torrents, show_title, season, episode):
+    from app.services.jackett import normalize_episode_string
+
+    title_key = show_title.lower().replace(" ", "")
+    for torrent in torrents:
+        if title_key not in torrent["name"].lower().replace(" ", ""):
+            continue
+        if season and episode:
+            s, e = normalize_episode_string(torrent["name"])
+            if s != season or e != episode:
+                continue
+        return dict(torrent)
+    return None
     
 if __name__ == "__main__":
     import asyncio

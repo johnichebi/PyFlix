@@ -2,6 +2,12 @@ import httpx
 from app.config import settings
 from app.utils.cache import TTLCache
 from app.utils.http_client import get_with_retry
+from app.utils.search_timing import timed_stage
+
+
+async def _get_tmdb(*args, **kwargs):
+    with timed_stage("tmdb.http"):
+        return await get_with_retry(*args, **kwargs, trace_name="tmdb")
 
 TMDB_BASE = "https://api.themoviedb.org/3"
 HEADERS = {"Authorization": f"Bearer {settings.TMDB_API_KEY}"}
@@ -46,7 +52,7 @@ async def _tv_search_raw(title: str) -> list[dict]:
         return cached
 
     try:
-        response = await get_with_retry(
+        response = await _get_tmdb(
             f"{TMDB_BASE}/search/tv",
             headers=HEADERS,
             params={'query': title, 'language': 'en-US'}
@@ -111,7 +117,7 @@ async def _movie_search_raw(title: str) -> list[dict]:
         return cached
 
     try:
-        response = await get_with_retry(
+        response = await _get_tmdb(
             f"{TMDB_BASE}/search/movie",
             headers=HEADERS,
             params={'query': title, 'language': 'en-US'}
@@ -128,18 +134,15 @@ async def _movie_search_raw(title: str) -> list[dict]:
     _movie_search_cache.set(cache_key, results)
     return results
 
-async def search_movie(title: str) -> dict | None:
+async def search_movie(title: str, year: int = None) -> dict | None:
     results = await _movie_search_raw(title)
     if not results:
         return None
 
     title_lower = title.lower()
-    for result in results:
-        if result.get("title", "").lower() == title_lower:
-            movie = result
-            break
-    else:
-        movie = results[0]
+    exact = [result for result in results if result.get("title", "").lower() == title_lower]
+    dated = [result for result in exact if str(result.get("release_date", ""))[:4] == str(year)] if year else []
+    movie = (dated or exact or results)[0]
 
     return {
         'id': movie['id'],
@@ -166,8 +169,8 @@ async def search_movie_candidates(title: str) -> list[dict]:
         for r in results[:5]
     ]
 
-async def lookup_movie(title: str) -> dict | None:
-    movie = await search_movie(title)
+async def lookup_movie(title: str, year: int = None) -> dict | None:
+    movie = await search_movie(title, year=year)
     if not movie:
         return None
     return {'show': movie, 'episode': None}
@@ -180,7 +183,7 @@ async def get_external_ids(show_id: int) -> dict | None:
         return cached
 
     try:
-        response = await get_with_retry(
+        response = await _get_tmdb(
             f"{TMDB_BASE}/tv/{show_id}/external_ids",
             headers=HEADERS
         )
@@ -201,7 +204,7 @@ async def get_episode(show_id: int, season: int, episode: int) -> dict | None:
         return cached
 
     try:
-        response = await get_with_retry(
+        response = await _get_tmdb(
             f"{TMDB_BASE}/tv/{show_id}/season/{season}/episode/{episode}",
             headers=HEADERS,
             params={'language': 'en-US'}
@@ -246,7 +249,7 @@ async def get_trending(media_type: str = "tv", time_window: str = "week") -> lis
         return cached
 
     try:
-        response = await get_with_retry(
+        response = await _get_tmdb(
             f"{TMDB_BASE}/trending/{media_type}/{time_window}",
             headers=HEADERS,
             params={"language":"en-US"}
@@ -270,7 +273,7 @@ async def get_popular(media_type: str = "tv") -> list[dict] | None:
         return cached
 
     try:
-        response = await get_with_retry(
+        response = await _get_tmdb(
             f"{TMDB_BASE}/{media_type}/popular",
             headers=HEADERS,
             params={"language": "en-US"}
@@ -296,7 +299,7 @@ async def get_recommendations(tmdb_id: int, media_type: str = "movie") -> list[d
         return cached
 
     try:
-        response = await get_with_retry(
+        response = await _get_tmdb(
             f"{TMDB_BASE}/{media_type}/{tmdb_id}/recommendations",
             headers=HEADERS,
             params={"language": "en-US"}

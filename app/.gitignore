@@ -8,3 +8,5 @@ subs_test.py
 updates.txt
 node_modules/
 dist/
+/pyflix_electron/node_modules/
+/pyflix_electron/dist/
