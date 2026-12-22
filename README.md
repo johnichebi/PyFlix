@@ -1,161 +1,125 @@
 # PyFlix
 
-> **Personal/team project — actively in development.** Interfaces, features, and internals here are still changing; some things described below (see Known Limitations) are deliberate placeholders, not finished behavior.
+PyFlix is a local-first desktop app for finding movies and shows, searching configured torrent indexers, and managing downloads through qBittorrent. The desktop interface is built with Electron; a FastAPI service connects it to metadata, search, and download services.
 
-A local-first media app: search for a movie or show in plain English, get it matched against real metadata, find and rank actual torrents for it, download through qBittorrent, and watch it — all from one desktop app.
+> **Project status:** PyFlix is an early-stage project. Setup currently requires several services and API keys. A ready-to-use installer with the backend and services bundled, and a hosted service, are not available yet.
 
-Built with a FastAPI backend and an Electron frontend.
+## What it does
 
-## Screenshots
+- Parses movie and TV searches with Groq and matches titles with TMDB metadata.
+- Searches configured Jackett indexers and ranks matching torrent results.
+- Browses popular and trending titles from TMDB.
+- Saves bookmarks and starts downloads in qBittorrent.
+- Tracks download progress over WebSockets, with pause and resume controls.
+- Supports quality filtering, sequential downloading, seeding preferences, and a qBittorrent download-folder choice.
+- Can fetch subtitles from OpenSubtitles after a download completes.
+- Opens downloaded files with the system’s default media player.
 
-| Search | Discover |
-|---|---|
-| ![Search](screenshots/search.png) | ![Discover](screenshots/discover.png) |
+## How the services fit together
 
-| Saved | Downloads |
-|---|---|
-| ![Saved](screenshots/saved.png) | ![Downloads](screenshots/downloads.png) |
-
-## How it works
-
+```text
+Electron client → FastAPI → Groq / TMDB / Jackett / qBittorrent / OpenSubtitles
 ```
-User query → Groq (parse) → TMDB (metadata) → Jackett (torrent search) → qBittorrent (download) → OpenSubtitles (subtitles)
-```
 
-1. **Groq** turns a free-text query like `"Money Heist S01E06"` into a structured title/season/episode/type.
-2. **TMDB** resolves that into real show/episode metadata (posters, overviews, ratings, IMDB IDs).
-3. **Jackett** searches configured torrent indexers; results are regex-filtered against the parsed episode, then re-ranked by Groq using the confirmed metadata as ground truth.
-4. **qBittorrent** receives the chosen torrent and handles the actual download.
-5. **OpenSubtitles** is queried in the background once a download completes, scoped to the exact show via its IMDB ID.
-
-## Features
-
-- Natural-language search, with ambiguous-title detection (e.g. distinguishing same-named shows)
-- Sort by seeders or quality; filter by resolution
-- Poster art and ratings throughout (Search, Discover, Saved)
-- Duplicate-download detection — won't re-run the whole pipeline for something already downloading
-- Disk-space pre-check before handing a torrent to qBittorrent
-- Live download progress over WebSocket
-- Discover tab: trending/popular movies from TMDB
-- Saved/bookmarks, with one-click download
-- Automatic subtitle fetch (OpenSubtitles), correctly scoped by IMDB ID to avoid cross-matching same-named shows/remakes
-- In-app video player — skip forward/back, subtitle auto-detect + toggle + delay, resume playback, next/prev track, Picture-in-Picture, auto-hiding controls in fullscreen, VLC-inspired keybindings — with an option to use your system's default player instead
-- 8 color themes
-- Settings: default quality, subtitle language, backend cache clearing, settings export
+The client and backend currently run on the same computer. Jackett and qBittorrent must also be installed and configured there.
 
 ## Requirements
 
-- Python 3.11+
-- Node.js + npm
-- [qBittorrent](https://www.qbittorrent.org/) with its Web UI enabled
-- [Jackett](https://github.com/Jackett/Jackett) with at least one indexer configured
-- API keys: [Groq](https://console.groq.com/), [TMDB](https://www.themoviedb.org/settings/api), and optionally [OpenSubtitles](https://www.opensubtitles.com/) for auto-subtitles
+- Windows (the supplied `start.bat` uses Windows-specific paths)
+- Python 3.11 or later
+- Node.js and npm
+- qBittorrent with its Web UI enabled
+- Jackett with at least one indexer configured
+- Groq, TMDB, and Jackett API keys
+- OpenSubtitles API key for automatic subtitle downloads (optional)
 
-## Setup
+## Local setup on Windows
 
-### 1. qBittorrent
-Tools → Options → Web UI → enable "Web User Interface (Remote control)". Note the port and credentials — they go in `.env` below. Bind the IP to `127.0.0.1` or `*`.
+### 1. Configure qBittorrent and Jackett
 
-### 2. Jackett
-Add and configure your indexers. Note Jackett's URL (usually `http://localhost:9117`) and its API key from the dashboard.
+Enable qBittorrent’s Web UI in **Tools → Options → Web UI**. Configure Jackett with the indexers you want to search and note its API key.
 
-### 3. Backend
-```bash
-cd app
-pip install -r requirements.txt
+The supplied `start.bat` currently starts Jackett and qBittorrent from fixed Windows install paths. If your installation paths differ, edit the script or start those services yourself.
+
+### 2. Configure and run the backend
+
+Install the Python dependencies from the repository root:
+
+```powershell
+python -m pip install -r app/requirements.txt
 ```
 
 Create `app/.env`:
+
 ```env
-GROQ_API_KEY=your_key_here
-TMDB_API_KEY=your_key_here
-JACKETT_API_KEY=your_key_here
+GROQ_API_KEY=your_groq_key
+TMDB_API_KEY=your_tmdb_key
+JACKETT_API_KEY=your_jackett_key
 JACKETT_URL=http://localhost:9117
 QB_HOST=http://localhost:8080
-QB_USERNAME=admin
-QB_PASSWORD=adminadmin
-OPENSUBTITLES_API_KEY=your_key_here
-APP_HOST=0.0.0.0
-APP_PORT=8000
-```
-`OPENSUBTITLES_API_KEY` is optional — subtitle auto-fetch just skips itself with a clear log message if it's blank.
-
-Run it:
-```bash
-uvicorn app.main:app --reload
+QB_USERNAME=your_qbittorrent_username
+QB_PASSWORD=your_qbittorrent_password
+OPENSUBTITLES_API_KEY=your_opensubtitles_key
 ```
 
-### 4. Frontend
-```bash
+`OPENSUBTITLES_API_KEY` can be left blank if you do not want automatic subtitles. Keep `.env` private and do not commit it.
+
+To start the local services and backend, run `start.bat` from the repository. It starts Jackett, qBittorrent, and the FastAPI backend. You can also start the backend separately:
+
+```powershell
+python -m app.main
+```
+
+### 3. Start the desktop client
+
+In a second terminal:
+
+```powershell
 cd pyflix_electron
 npm install
 npm start
 ```
-Set the backend URL in Settings → Advanced if it's not the default `http://127.0.0.1:8000/api`.
 
-## API reference
+The client currently connects to `http://127.0.0.1:8000/api`.
 
-| Method | Endpoint | Purpose |
+## Building
+
+From `pyflix_electron`, `npm run build` runs electron-builder for Windows. This currently packages the Electron client only; it does not install or bundle the Python backend, Jackett, or qBittorrent. A built client therefore still needs those services running and configured separately.
+
+## Current limitations and next steps
+
+- First-run setup is manual: users must install and configure the backend, Jackett, qBittorrent, and API keys.
+- `start.bat` assumes default Jackett and qBittorrent install paths.
+- The project does not yet provide a hosted backend, user accounts, or a production deployment flow.
+- With qBittorrent hosted on a VM, downloaded files would be stored on that VM. Downloading or streaming them to each user’s computer would need to be designed explicitly.
+- The system player is used to open completed media; PyFlix does not include its previous in-app player.
+- There is no automated test suite yet; a reliable end-to-end smoke test is a release task.
+
+## API overview
+
+The FastAPI service is mounted under `/api`. Main routes include:
+
+| Method | Route | Purpose |
 |---|---|---|
-| POST | `/api/search` | Full pipeline search — parse, match, find, rank torrents |
-| GET | `/api/browse` | Trending/popular titles from TMDB |
-| POST | `/api/download` | Add a torrent to qBittorrent |
-| GET | `/api/status` | One-off torrent status by hash or title |
-| WS | `/api/ws/status` | Live-pushed torrent status |
-| DELETE | `/api/torrent` | Remove a torrent from qBittorrent |
-| GET | `/api/torrent/file` | Resolve a completed torrent's file path (for playback) |
-| POST | `/api/cache/clear` | Clear TMDB + Jackett caches |
-
-## Player keyboard shortcuts
-
-| Key | Action |
-|---|---|
-| `Space` | Play / pause |
-| `←` / `→` | Seek −10s / +10s |
-| `↑` / `↓` | Volume +5% / −5% |
-| `F` | Fullscreen |
-| `M` | Mute |
-| `C` | Toggle subtitles |
-| `[` / `]` | Subtitle delay −100ms / +100ms |
-| `N` / `B` | Next / previous track |
-| `Shift+P` | Picture-in-Picture |
-| `Esc` | Close player / exit fullscreen |
-| `?` | Toggle this shortcut panel |
-
-## Known limitations
-
-- **The in-app player can't decode every codec.** Chromium has no native AC3/DTS audio support (extremely common in torrent rips) and inconsistent HEVC/x265 support. Both cases are detected and silently fall back to opening the file in your system's default player instead of showing a broken player.
-- **TMDB/Groq calls depend on your machine's own network path.** If either times out (proxy misconfiguration, firewall, DNS), the affected feature degrades to a clear error message rather than crashing — but that's not a substitute for actually having working connectivity to those APIs.
-- **Discover currently only fetches once per app session**, at startup — a network hiccup at that moment leaves it showing an error with no in-app way to retry short of restarting the app.
-- **Next/Prev track** in the player is scoped to whatever's in the current Downloads list this session — not a persisted playlist.
-- **Several Settings toggles are UI-only placeholders**, not yet wired to real behavior: Sequential downloading, Seed after completion, Desktop notifications.
-- **Discover's 4K/1080p filter chips are currently cosmetic.** `/browse` only returns TMDB metadata, not per-title torrent availability, so there's no real data yet to filter by.
-- **Concurrent downloads of different `.torrent`-link results within the same ~3 second window** can occasionally resolve to the wrong file hash, since hash resolution for link-based (non-magnet) torrents works by identifying "the most recently added torrent," not a value qBittorrent hands back directly.
+| `POST` | `/api/search` | Parse a query and search for matching releases |
+| `GET` | `/api/browse` | Return browse and discovery titles |
+| `POST` | `/api/download` | Add a release to qBittorrent |
+| `GET` | `/api/status` | Read a torrent’s current status |
+| `WS` | `/api/ws/status` | Stream torrent status updates |
+| `POST` | `/api/torrent/pause` | Pause or resume a torrent |
+| `DELETE` | `/api/torrent` | Remove a torrent |
+| `GET` | `/api/torrent/file` | Resolve a completed torrent’s media file |
+| `POST` | `/api/cache/clear` | Clear metadata and search caches |
 
 ## Project structure
 
-```
-app/                        FastAPI backend
-  api/
-    routes.py               All endpoints
-    schemas.py               Pydantic request/response models
-  services/
-    tmdb.py                  Metadata, posters, trending/popular
-    jackett.py                Torrent search, regex + Groq ranking
-    qbittorrent.py             Download management
-    subtitles.py                OpenSubtitles integration
-  core/
-    parser.py                  Groq-based query parsing
-  utils/
-    cache.py                    In-memory TTL cache
-    quality.py                   Resolution/quality scoring
-    http_client.py
-    network.py
-
-pyflix_electron/            Electron frontend
-  main.js                    Electron main process
-  preload.js                  contextBridge — system player handoff
-  renderer.js                   App logic: nav, search, downloads, settings
-  player.js                      In-app video player
-  index.html / styles.css         UI
+```text
+app/                 FastAPI backend and integrations
+  api/               API routes and schemas
+  core/              Search query parsing
+  services/          TMDB, Jackett, qBittorrent, subtitles
+  utils/             Caching, HTTP, network helpers
+pyflix_electron/     Electron desktop client
+docs/                Search timing and performance notes
+start.bat            Windows local service startup helper
 ```

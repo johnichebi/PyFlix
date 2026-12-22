@@ -1,73 +1,16 @@
 // ══════════════════════════════════════════════════════════════════════
-// THEMES
-// ══════════════════════════════════════════════════════════════════════
-const THEMES = {
-  reel:      { name: 'Reel', subtitle: 'Dark red · Black', dots: ['#0A0505', '#E5342E', '#E8B84B'],
-               vars: { bg:'#170A0A', surface:'#241010', surfaceRaised:'#2E1414', border:'#3A1A1A', text:'#F2E9E9', textDim:'#A88F8F', accent:'#E5342E', accent2:'#E8B84B' } },
-  vintage:   { name: 'Vintage', subtitle: 'Cream · Brown', dots: ['#F5EDE0', '#C9915A', '#E8C468'],
-               vars: { bg:'#f6e9dd', surface:'#ecdbcd', surfaceRaised:'#e3cdbe', border:'#cab3a5', text:'#311c15', textDim:'#7f6b63', accent:'#C9915A', accent2:'#E8C468' } },
-  nightwatch:{ name: 'Nightwatch', subtitle: 'Slate · Teal', dots: ['#1E2E31', '#2DD4BF', '#38BDF8'],
-               vars: { bg:'#0D1517', surface:'#162325', surfaceRaised:'#1E2E31', border:'#2A4145', text:'#E6F1F0', textDim:'#7FA8A6', accent:'#2DD4BF', accent2:'#38BDF8' } },
-  midnight:  { name: 'Midnight Ocean', subtitle: 'Navy · Cyan', dots: ['#101830', '#2563EB', '#22D3EE'],
-               vars: { bg:'#070B18', surface:'#101830', surfaceRaised:'#16213D', border:'#223056', text:'#E8EEFC', textDim:'#8090B8', accent:'#2563EB', accent2:'#22D3EE' } },
-  ember:     { name: 'Ember', subtitle: 'Charcoal · Amber', dots: ['#1F1912', '#F97316', '#EA580C'],
-               vars: { bg:'#14100D', surface:'#1F1912', surfaceRaised:'#2A2116', border:'#3A2E1E', text:'#F5EDE3', textDim:'#A6957F', accent:'#F97316', accent2:'#EA580C' } },
-  sakura:    { name: 'Sakura', subtitle: 'Blush · Rose', dots: ['#F7E9EE', '#EC4899', '#F472B6'],
-               vars: { bg:'#180D12', surface:'#241318', surfaceRaised:'#301A20', border:'#40232B', text:'#F7E9EE', textDim:'#B08D98', accent:'#EC4899', accent2:'#F472B6' } },
-  terminal:  { name: 'Terminal', subtitle: 'Black · Green', dots: ['#0D140D', '#22C55E', '#4ADE80'],
-               vars: { bg:'#060A06', surface:'#0D140D', surfaceRaised:'#131F13', border:'#1E301E', text:'#E3F5E3', textDim:'#7A9F7A', accent:'#22C55E', accent2:'#4ADE80' } },
-  lavender:  { name: 'Lavender Dusk', subtitle: 'Purple · Violet', dots: ['#1C1226', '#A855F7', '#E879F9'],
-               vars: { bg:'#120B18', surface:'#1C1226', surfaceRaised:'#261832', border:'#362142', text:'#F0E6FA', textDim:'#A491BE', accent:'#A855F7', accent2:'#E879F9' } }
-};
-
-function applyTheme(themeId) {
-  const theme = THEMES[themeId] || THEMES.reel;
-  const root = document.documentElement.style;
-  root.setProperty('--bg', theme.vars.bg);
-  root.setProperty('--surface', theme.vars.surface);
-  root.setProperty('--surface-raised', theme.vars.surfaceRaised);
-  root.setProperty('--border', theme.vars.border);
-  root.setProperty('--text', theme.vars.text);
-  root.setProperty('--text-dim', theme.vars.textDim);
-  root.setProperty('--accent', theme.vars.accent);
-  root.setProperty('--accent-2', theme.vars.accent2);
-}
-
-function renderThemeGrid() {
-  const grid = document.getElementById('themeGrid');
-  grid.innerHTML = '';
-  Object.entries(THEMES).forEach(([id, t]) => {
-    const card = document.createElement('div');
-    card.className = 'theme-card' + (id === Settings.get('theme') ? ' active' : '');
-    card.dataset.theme = id;
-    card.innerHTML = `
-      <div class="theme-dots">${t.dots.map(c => `<span style="background:${c}"></span>`).join('')}</div>
-      <strong>${t.name}</strong>
-      <small>${t.subtitle}</small>
-    `;
-    card.addEventListener('click', () => {
-      Settings.set('theme', id);
-      applyTheme(id);
-      grid.querySelectorAll('.theme-card').forEach(c => c.classList.toggle('active', c === card));
-    });
-    grid.appendChild(card);
-  });
-}
-
-// ══════════════════════════════════════════════════════════════════════
 // SETTINGS (persisted preferences)
 // ══════════════════════════════════════════════════════════════════════
 const DEFAULT_SETTINGS = {
-  theme: 'reel',
-  backendUrl: 'http://127.0.0.1:8000/api',
-  playerMode: 'inbuilt',            // 'inbuilt' | 'system'
-  sequentialDownloading: true,      // UI-only — not wired to qBittorrent yet
-  seedAfterCompletion: false,       // UI-only — not wired to qBittorrent yet
+  sequentialDownloading: true,
+  seedAfterCompletion: false,
+  downloadPath: '',
   desktopNotifications: false,      // real — notifies when a download finishes
   defaultQuality: '',               // real — prefills the resolution filter
   autoDownloadSubtitles: false,     // real — drives fetch_subtitles on /download
   subtitleLanguage: 'en'            // real — drives subtitle_language on /download
 };
+const API_BASE = 'http://127.0.0.1:8000/api';
 
 const Settings = {
   _data: null,
@@ -77,6 +20,7 @@ const Settings = {
     } catch {
       this._data = { ...DEFAULT_SETTINGS };
     }
+    delete this._data.backendUrl;
     return this._data;
   },
   get(key) { return this._data ? this._data[key] : DEFAULT_SETTINGS[key]; },
@@ -87,42 +31,33 @@ const Settings = {
   all() { return this._data; }
 };
 
-function apiBase() { return Settings.get('backendUrl').replace(/\/$/, ''); }
+function apiBase() { return API_BASE; }
 function wsBase() { return apiBase().replace(/^http/, 'ws'); }
 
-// Electron's renderer supports the standard Web Notification API directly -
-// no IPC bridge needed, unlike playFile which needs OS-level file handling.
-if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-  Notification.requestPermission();
-}
-
+// Electron's renderer supports the standard Web Notification API directly.
 function notify(title, body) {
   if (!Settings.get('desktopNotifications')) return;
-  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-  new Notification(title, { body });
+  if (typeof Notification === 'undefined') return;
+  if (Notification.permission === 'granted') {
+    new Notification(title, { body });
+  } else if (Notification.permission === 'default') {
+    Notification.requestPermission().then(permission => {
+      if (permission === 'granted') new Notification(title, { body });
+    });
+  }
 }
 
 function populateSettingsForm() {
   const s = Settings.all();
-  document.getElementById('backendUrl').value = s.backendUrl;
-  document.querySelectorAll('#playerModeToggle .seg').forEach(b => b.classList.toggle('active', b.dataset.value === s.playerMode));
   document.querySelectorAll('[data-setting]').forEach(el => {
     const key = el.dataset.setting;
     if (el.type === 'checkbox') el.checked = !!s[key];
     else el.value = s[key];
   });
+  document.getElementById('downloadPath').value = Settings.get('downloadPath') || '';
 }
 
 function wireSettingsForm() {
-  document.getElementById('backendUrl').addEventListener('change', (e) => Settings.set('backendUrl', e.target.value.trim()));
-
-  document.getElementById('playerModeToggle').addEventListener('click', (e) => {
-    const btn = e.target.closest('.seg');
-    if (!btn) return;
-    document.querySelectorAll('#playerModeToggle .seg').forEach(b => b.classList.toggle('active', b === btn));
-    Settings.set('playerMode', btn.dataset.value);
-  });
-
   document.querySelectorAll('[data-setting]').forEach(el => {
     el.addEventListener('change', () => {
       const key = el.dataset.setting;
@@ -130,10 +65,21 @@ function wireSettingsForm() {
     });
   });
 
-  document.getElementById('saveSettingsBtn').addEventListener('click', () => {
-    const toast = document.getElementById('saveToast');
-    toast.classList.remove('hidden');
-    setTimeout(() => toast.classList.add('hidden'), 1800);
+  document.getElementById('chooseDownloadFolderBtn').addEventListener('click', async () => {
+    try {
+      const path = await window.pyflixNative.chooseDownloadFolder(Settings.get('downloadPath'));
+      if (path) {
+        Settings.set('downloadPath', path);
+        document.getElementById('downloadPath').value = path;
+      }
+    } catch (error) {
+      console.error('Could not choose download folder:', error);
+      showAppAlert('Could not open the folder picker.', 'Folder picker unavailable');
+    }
+  });
+  document.getElementById('resetDownloadFolderBtn').addEventListener('click', () => {
+    Settings.set('downloadPath', '');
+    document.getElementById('downloadPath').value = '';
   });
 
   document.getElementById('clearCacheBtn').addEventListener('click', async () => {
@@ -161,6 +107,91 @@ function wireSettingsForm() {
   });
 }
 
+function wireCustomSelects() {
+  const selects = [...document.querySelectorAll('[data-custom-select]')];
+  const close = (wrapper, restoreFocus = false) => {
+    const trigger = wrapper.querySelector('.custom-select-trigger');
+    const menu = wrapper.querySelector('.custom-select-menu');
+    trigger.setAttribute('aria-expanded', 'false');
+    menu.hidden = true;
+    if (restoreFocus) trigger.focus();
+  };
+  const closeOthers = except => selects.forEach(wrapper => {
+    if (wrapper !== except) close(wrapper);
+  });
+
+  selects.forEach(wrapper => {
+    const select = wrapper.querySelector('select');
+    const trigger = wrapper.querySelector('.custom-select-trigger');
+    const value = wrapper.querySelector('.custom-select-value');
+    const menu = wrapper.querySelector('.custom-select-menu');
+
+    select.tabIndex = -1;
+    menu.id = `${select.id}Options`;
+    trigger.setAttribute('aria-controls', menu.id);
+    [...select.options].forEach(option => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'custom-select-option';
+      item.setAttribute('role', 'option');
+      item.dataset.value = option.value;
+      item.innerHTML = `<span>${escapeHtml(option.textContent)}</span><span class="custom-select-check" aria-hidden="true">✓</span>`;
+      item.addEventListener('click', () => {
+        select.value = option.value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        sync();
+        close(wrapper, true);
+      });
+      menu.append(item);
+    });
+
+    function sync() {
+      const selected = [...select.options].find(option => option.value === select.value) || select.options[0];
+      value.textContent = selected?.textContent || '';
+      menu.querySelectorAll('.custom-select-option').forEach(item => {
+        const isSelected = item.dataset.value === select.value;
+        item.setAttribute('aria-selected', String(isSelected));
+        item.classList.toggle('is-selected', isSelected);
+      });
+    }
+    sync();
+    select.addEventListener('change', sync);
+
+    const open = (focusSelected = false) => {
+      closeOthers(wrapper);
+      menu.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      if (focusSelected) (menu.querySelector('[aria-selected="true"]') || menu.firstElementChild)?.focus();
+    };
+    trigger.addEventListener('click', () => {
+      if (trigger.getAttribute('aria-expanded') === 'true') close(wrapper);
+      else open();
+    });
+    trigger.addEventListener('keydown', event => {
+      if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) {
+        event.preventDefault();
+        open(true);
+      }
+    });
+    menu.addEventListener('keydown', event => {
+      const options = [...menu.querySelectorAll('.custom-select-option')];
+      const current = options.indexOf(document.activeElement);
+      let next = null;
+      if (event.key === 'ArrowDown') next = options[(current + 1) % options.length];
+      if (event.key === 'ArrowUp') next = options[(current - 1 + options.length) % options.length];
+      if (event.key === 'Home') next = options[0];
+      if (event.key === 'End') next = options.at(-1);
+      if (next) { event.preventDefault(); next.focus(); }
+      if (event.key === 'Escape') { event.preventDefault(); close(wrapper, true); }
+      if (event.key === 'Tab') close(wrapper);
+    });
+  });
+
+  document.addEventListener('pointerdown', event => {
+    selects.forEach(wrapper => { if (!wrapper.contains(event.target)) close(wrapper); });
+  });
+}
+
 // ══════════════════════════════════════════════════════════════════════
 // NAVIGATION
 // ══════════════════════════════════════════════════════════════════════
@@ -174,9 +205,28 @@ document.querySelectorAll('.rail-btn[data-view]').forEach(btn => {
     });
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.dataset.view === btn.dataset.view));
     if (changedView) document.querySelector('.content').scrollTop = 0;
+    if (btn.dataset.view === 'discover') {
+      requestAnimationFrame(() => document.querySelectorAll('.poster-row').forEach(row => row.updateArrows?.()));
+    }
     if (btn.dataset.view === 'home') loadHomePopular();
   });
 });
+
+function setSidebarCollapsed(collapsed) {
+  const app = document.querySelector('.app');
+  const toggle = document.getElementById('sidebarToggle');
+  app.classList.toggle('sidebar-collapsed', collapsed);
+  const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+  toggle.setAttribute('aria-label', label);
+  toggle.title = label;
+  toggle.querySelector('.rail-label').textContent = label;
+  localStorage.setItem('pyflix.sidebarCollapsed', String(collapsed));
+}
+
+document.getElementById('sidebarToggle').addEventListener('click', () => {
+  setSidebarCollapsed(!document.querySelector('.app').classList.contains('sidebar-collapsed'));
+});
+setSidebarCollapsed(localStorage.getItem('pyflix.sidebarCollapsed') === 'true');
 
 function goToView(name) {
   document.querySelector(`.rail-btn[data-view="${name}"]`)?.click();
@@ -188,11 +238,93 @@ function goToView(name) {
 let lastSearchResponse = null;
 
 const searchForm = document.getElementById('searchForm');
-const searchMessage = document.getElementById('searchMessage');
 const showBanner = document.getElementById('showBanner');
 const searchResults = document.getElementById('searchResults');
 const searchQuery = document.getElementById('searchQuery');
 const homePopular = document.getElementById('homePopular');
+const searchProgress = document.getElementById('searchProgress');
+const searchProgressLabel = document.getElementById('searchProgressLabel');
+const searchProgressFill = document.getElementById('searchProgressFill');
+
+let appDialogResolver = null;
+let appDialogReturnFocus = null;
+
+function showAppDialog({ title = 'PyFlix', message = '', confirmLabel = 'Got it', cancelLabel = '', tone = 'info' } = {}) {
+  if (appDialogResolver) settleAppDialog(false);
+  const backdrop = document.getElementById('appDialogBackdrop');
+  const dialog = document.getElementById('appDialog');
+  document.getElementById('appDialogTitle').textContent = title;
+  document.getElementById('appDialogMessage').textContent = message;
+  const primary = document.getElementById('appDialogPrimary');
+  const cancel = document.getElementById('appDialogCancel');
+  primary.textContent = confirmLabel;
+  cancel.textContent = cancelLabel || 'Cancel';
+  cancel.classList.toggle('hidden', !cancelLabel);
+  dialog.dataset.tone = tone;
+  appDialogReturnFocus = document.activeElement;
+  backdrop.classList.remove('hidden');
+
+  return new Promise(resolve => {
+    appDialogResolver = resolve;
+    primary.focus();
+  });
+}
+
+function settleAppDialog(confirmed) {
+  const backdrop = document.getElementById('appDialogBackdrop');
+  if (backdrop.classList.contains('hidden')) return;
+  backdrop.classList.add('hidden');
+  const resolve = appDialogResolver;
+  appDialogResolver = null;
+  if (resolve) resolve(confirmed);
+  if (appDialogReturnFocus instanceof HTMLElement) appDialogReturnFocus.focus();
+  appDialogReturnFocus = null;
+}
+
+function showAppAlert(message, title = 'PyFlix') {
+  void showAppDialog({ title, message, confirmLabel: 'Got it' });
+}
+
+function showAppConfirm(message, title = 'Please confirm', confirmLabel = 'Continue') {
+  return showAppDialog({ title, message, confirmLabel, cancelLabel: 'Cancel', tone: 'confirm' });
+}
+
+document.getElementById('appDialogPrimary').addEventListener('click', () => settleAppDialog(true));
+document.getElementById('appDialogCancel').addEventListener('click', () => settleAppDialog(false));
+document.getElementById('appDialogBackdrop').addEventListener('click', event => {
+  if (event.target === event.currentTarget && !document.getElementById('appDialogCancel').classList.contains('hidden')) settleAppDialog(false);
+});
+document.addEventListener('keydown', event => {
+  if (document.getElementById('appDialogBackdrop').classList.contains('hidden')) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    settleAppDialog(false);
+  } else if (event.key === 'Tab') {
+    const cancel = document.getElementById('appDialogCancel');
+    const primary = document.getElementById('appDialogPrimary');
+    if (cancel.classList.contains('hidden')) {
+      event.preventDefault();
+      primary.focus();
+    } else if (event.shiftKey && document.activeElement === cancel) {
+      event.preventDefault();
+      primary.focus();
+    } else if (!event.shiftKey && document.activeElement === primary) {
+      event.preventDefault();
+      cancel.focus();
+    }
+  }
+});
+
+function setSearchProgress(message, progress = null, state = 'loading') {
+  const indeterminate = progress === null && state === 'loading';
+  searchProgress.classList.remove('hidden', 'is-indeterminate', 'is-done', 'is-error');
+  searchProgress.classList.toggle('is-indeterminate', indeterminate);
+  searchProgress.classList.toggle('is-done', state === 'done');
+  searchProgress.classList.toggle('is-error', state === 'error');
+  searchProgressLabel.textContent = message;
+  const percent = progress === null ? (state === 'error' ? 0 : 32) : Math.max(0, Math.min(100, progress));
+  searchProgressFill.style.width = `${percent}%`;
+}
 
 searchForm.addEventListener('submit', (e) => {
   e.preventDefault();
@@ -208,7 +340,7 @@ searchQuery.addEventListener('input', () => {
   activeSearchController = null;
   lastSearchResponse = null;
   searchResults.replaceChildren();
-  hide(searchMessage);
+  hide(searchProgress);
   hide(showBanner);
   homePopular.classList.remove('hidden');
   loadHomePopular();
@@ -219,14 +351,10 @@ async function runSearch(query) {
   const controller = new AbortController();
   activeSearchController = controller;
   hide(homePopular);
-  hide(searchMessage);
   hide(showBanner);
-  searchResults.innerHTML = `
-    <div class="search-loading">
-      <div class="loader"></div>
-      <p>Searching torrents...</p>
-    </div>
-  `;
+  searchResults.replaceChildren();
+  let indexerProgress = null;
+  setSearchProgress('Looking up title details…');
 
   const body = JSON.stringify({
     query,
@@ -244,15 +372,26 @@ async function runSearch(query) {
     if (controller.signal.aborted) return;
     if (event.type === 'error') {
       searchResults.innerHTML = '';
-      showMessage(searchMessage, event.message || 'Search failed', true);
+      setSearchProgress(event.message || 'Search failed.', null, 'error');
       completed = true;
     } else if (event.type === 'progress') {
-      showMessage(searchMessage, `Searched ${event.completed} of ${event.total} indexers...`, false);
+      indexerProgress = event.total ? Math.round((event.completed / event.total) * 100) : 0;
+      setSearchProgress(`Searched ${event.completed} of ${event.total} indexers…`, indexerProgress);
     } else if (event.data) {
       lastSearchResponse = event.data;
       renderSearchResponse(event.data);
-      if (event.type === 'metadata') showMessage(searchMessage, 'Searching indexers...', false);
-      if (event.type === 'complete') completed = true;
+      if (event.type === 'metadata') {
+        setSearchProgress('Searching indexers…');
+      } else if (event.type === 'results') {
+        setSearchProgress(event.data.message || 'Searching remaining indexers…', indexerProgress);
+      } else if (event.type === 'complete') {
+        const already = event.data.already_downloading;
+        const message = already
+          ? `Already downloading: ${already.name} (${already.state}, ${already.progress}%)`
+          : (event.data.message || `Found ${(event.data.results || []).length} results`);
+        setSearchProgress(message, 100, 'done');
+        completed = true;
+      }
     }
   };
 
@@ -279,24 +418,23 @@ async function runSearch(query) {
     }
     if (buffer.trim()) handleEvent(JSON.parse(buffer));
     if (!completed && !controller.signal.aborted) {
-      showMessage(searchMessage, 'Search ended before all results arrived.', true);
+      searchResults.replaceChildren();
+      setSearchProgress('Search ended before all results arrived.', null, 'error');
     }
   } catch (error) {
     if (controller.signal.aborted) return;
     searchResults.innerHTML = '';
-    showMessage(searchMessage, `Search failed. Check the backend at ${apiBase()}.`, true);
+    setSearchProgress(`Search failed. Check the backend at ${apiBase()}.`, null, 'error');
+    console.error(`Search failed. Check the backend at ${apiBase()}.`, error);
   } finally {
     if (activeSearchController === controller) activeSearchController = null;
   }
 }
 
 function renderSearchResponse(data) {
-  if (data.message) showMessage(searchMessage, data.message, false);
-
   if (data.already_downloading) {
     const d = data.already_downloading;
-    showMessage(searchMessage, `${data.message || ''} — "${d.name}" is already ${d.state} at ${d.progress}%`.trim(), false);
-    if (d.hash) trackDownload(d.hash, d.name);
+    if (d.hash) trackDownload(d.hash, d.name, data.show?.poster_url);
   }
 
   if (data.show) {
@@ -343,10 +481,11 @@ function renderResultRow(r) {
       </div>
     </div>
     <div class="result-actions">
-      <button class="icon-btn bookmark-btn ${isSaved ? 'bookmarked' : ''}" title="Save">
-        <img src="icons/${isSaved ? 'icons8-bookmark-96.png' : 'icons8-bookmark-96II.png'}"
-        class="search-icons"
-        alt="Bookmark">
+      <button class="bookmark-btn ${isSaved ? 'bookmarked' : ''}" type="button"
+        title="${isSaved ? 'Remove bookmark' : 'Bookmark'} ${escapeHtml(r.title)}"
+        aria-label="${isSaved ? 'Remove bookmark' : 'Bookmark'} ${escapeHtml(r.title)}"
+        aria-pressed="${isSaved}">
+        ${LIBRARY_ICONS.bookmark}
       </button>
       <button class="btn-get">
         <img src="icons/icons8-download-48.png" class="search-icons search-download">
@@ -371,7 +510,16 @@ function renderResultRow(r) {
       episode: (lastSearchResponse.query || {}).episode || null,
       tmdbId: show.id || null
     });
-    e.currentTarget.classList.toggle('bookmarked');
+    const btn = e.currentTarget;
+    const saved = !btn.classList.contains('bookmarked');
+    btn.classList.toggle('bookmarked', saved);
+    btn.setAttribute('aria-pressed', String(saved));
+    btn.setAttribute('aria-label', `${saved ? 'Remove bookmark' : 'Bookmark'} ${r.title}`);
+    btn.title = `${saved ? 'Remove bookmark' : 'Bookmark'} ${r.title}`;
+    btn.classList.remove('bookmark-pop');
+    void btn.offsetWidth;
+    btn.classList.add('bookmark-pop');
+    btn.addEventListener('animationend', () => btn.classList.remove('bookmark-pop'), { once: true });
   });
   row.querySelector('.btn-get').addEventListener('click', (e) => downloadResult(r, e.currentTarget));
   return row;
@@ -389,14 +537,16 @@ async function downloadResult(result, buttonEl) {
     magnet: result.magnet || null,
     link: result.link || null,
     title: result.title,
-    save_path: null,
+    save_path: Settings.get('downloadPath') || null,
     size_gb: result.size_gb || null,
     fallback_candidates: [],
     season: q.season || null,
     episode: q.episode || null,
     tmdb_id: show.id || null,
     fetch_subtitles: Settings.get('autoDownloadSubtitles'),
-    subtitle_language: Settings.get('subtitleLanguage')
+    subtitle_language: Settings.get('subtitleLanguage'),
+    sequential_download: Settings.get('sequentialDownloading'),
+    seed_after_completion: Settings.get('seedAfterCompletion')
   };
 
   try {
@@ -408,15 +558,15 @@ async function downloadResult(result, buttonEl) {
     const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
-      showMessage(searchMessage, data.detail || `Download failed (${res.status})`, true);
+      showAppAlert(data.detail || `Download failed (${res.status})`, 'Download failed');
       return;
     }
 
     buttonEl.textContent = 'Downloading…';
-    if (data.torrent_hash) trackDownload(data.torrent_hash, result.title);
+    if (data.torrent_hash) trackDownload(data.torrent_hash, result.title, show.poster_url);
     goToView('downloads');
   } catch {
-    showMessage(searchMessage, `Couldn't reach the backend at ${apiBase()}`, true);
+    showAppAlert(`Couldn't reach the backend at ${apiBase()}`, 'Backend unavailable');
   } finally {
     buttonEl.disabled = false;
     buttonEl.innerHTML = originalMarkup;
@@ -455,7 +605,8 @@ const LIBRARY_ICONS = {
   download: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></svg>`,
   search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>`,
   trash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10v7m4-7v7"/></svg>`,
-  play: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m8 4 12 8-12 8z"/></svg>`
+  play: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m8 4 12 8-12 8z"/></svg>`,
+  pause: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 5v14M16 5v14"/></svg>`
 };
 
 function renderLibraryEmpty(list, kind) {
@@ -536,18 +687,20 @@ async function downloadSavedItem(item, buttonEl) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         magnet: item.magnet, link: item.link, title: item.sourceTitle || item.title,
-        save_path: null, size_gb: item.size_gb || null, fallback_candidates: [],
+        save_path: Settings.get('downloadPath') || null, size_gb: item.size_gb || null, fallback_candidates: [],
         season: item.season, episode: item.episode, tmdb_id: item.tmdbId,
         fetch_subtitles: Settings.get('autoDownloadSubtitles'),
-        subtitle_language: Settings.get('subtitleLanguage')
+        subtitle_language: Settings.get('subtitleLanguage'),
+        sequential_download: Settings.get('sequentialDownloading'),
+        seed_after_completion: Settings.get('seedAfterCompletion')
       })
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) { alert(data.detail || `Download failed (${res.status})`); return; }
-    if (data.torrent_hash) trackDownload(data.torrent_hash, item.title);
+    if (!res.ok) { showAppAlert(data.detail || `Download failed (${res.status})`, 'Download failed'); return; }
+    if (data.torrent_hash) trackDownload(data.torrent_hash, item.title, item.poster_url);
     goToView('downloads');
   } catch {
-    alert(`Couldn't reach the backend at ${apiBase()}`);
+    showAppAlert(`Couldn't reach the backend at ${apiBase()}`, 'Backend unavailable');
   } finally {
     buttonEl.disabled = false;
     buttonEl.innerHTML = originalMarkup;
@@ -558,15 +711,22 @@ async function downloadSavedItem(item, buttonEl) {
 // DOWNLOADS (live progress via WebSocket)
 // ══════════════════════════════════════════════════════════════════════
 const Downloads = {
-  _items: [], // { hash, title }
+  _items: [], // { hash, title, poster_url }
   load() {
     try { this._items = JSON.parse(localStorage.getItem('pyflix.downloads') || '[]'); }
     catch { this._items = []; }
     return this._items;
   },
-  add(hash, title) {
-    if (this._items.some(i => i.hash === hash)) return;
-    this._items.unshift({ hash, title });
+  add(hash, title, poster_url = null) {
+    const existing = this._items.find(i => i.hash === hash);
+    if (existing) {
+      if (poster_url && !existing.poster_url) {
+        existing.poster_url = poster_url;
+        localStorage.setItem('pyflix.downloads', JSON.stringify(this._items));
+      }
+      return;
+    }
+    this._items.unshift({ hash, title, poster_url });
     localStorage.setItem('pyflix.downloads', JSON.stringify(this._items));
     updateBadges();
   }
@@ -577,13 +737,13 @@ const downloadStatuses = new Map();
 
 const completedHashes = new Set();
 
-function trackDownload(hash, title) {
-  Downloads.add(hash, title);
+function trackDownload(hash, title, poster_url = null) {
+  Downloads.add(hash, title, poster_url);
   renderDownloadsList();
 }
 
 async function deleteDownload(hash) {
-  if (!confirm('Remove this from your downloads list? The file itself will be kept.')) return;
+  if (!await showAppConfirm('Remove this from your downloads list? The file itself will be kept.', 'Remove download', 'Remove')) return;
  
   try {
     const res = await fetch(`${apiBase()}/torrent?torrent_hash=${encodeURIComponent(hash)}&delete_files=false`, {
@@ -591,11 +751,11 @@ async function deleteDownload(hash) {
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      alert(err.detail || `Couldn't remove it (${res.status})`);
+      showAppAlert(err.detail || `Couldn't remove it (${res.status})`, 'Could not remove download');
       return;
     }
   } catch {
-    alert(`Couldn't reach the backend at ${apiBase()}`);
+    showAppAlert(`Couldn't reach the backend at ${apiBase()}`, 'Backend unavailable');
     return;
   }
  
@@ -622,27 +782,45 @@ function renderDownloadsList() {
     return;
   }
 
-  Downloads._items.forEach(({ hash, title }) => {
+  Downloads._items.forEach(({ hash, title, poster_url }) => {
     const card = document.createElement('article');
     card.className = 'stack-card download-card';
     card.id = `dl-${hash}`;
     card.innerHTML = `
-      <div class="d-head">
-        <h3 class="d-title">${escapeHtml(title)}</h3>
-        <div class="stack-actions">
-          <button class="btn-play hidden" type="button">${LIBRARY_ICONS.play} Play</button>
-          <button class="btn-trash" type="button" title="Remove transfer" aria-label="Remove transfer">${LIBRARY_ICONS.trash}</button>
+      <div class="d-thumb">
+        <span class="d-thumb-fallback" aria-hidden="true">${LIBRARY_ICONS.download}</span>
+        ${poster_url ? `<img src="${escapeHtml(poster_url)}" alt="" loading="lazy">` : ''}
+      </div>
+      <div class="d-main">
+        <div class="d-head">
+          <div class="d-title-block">
+            <h3 class="d-title">${escapeHtml(title)}</h3>
+            <span class="d-state">Connecting…</span>
+          </div>
+          <div class="stack-actions d-actions">
+            <button class="btn-toggle-download" type="button" aria-label="Pause download" title="Pause download">${LIBRARY_ICONS.pause} Pause</button>
+            <button class="btn-play hidden" type="button">${LIBRARY_ICONS.play} Play</button>
+            <button class="btn-trash" type="button" title="Remove transfer" aria-label="Remove transfer">${LIBRARY_ICONS.trash}</button>
+          </div>
+        </div>
+        <div class="download-bar" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="download-bar-fill"></div>
+        </div>
+        <div class="d-meta">
+          <div class="d-stats">
+            <span class="d-speed">Waiting for status…</span>
+            <span class="d-eta">ETA —</span>
+          </div>
+          <span class="d-percent">0%</span>
         </div>
       </div>
-      <div class="download-bar" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-        <div class="download-bar-fill"></div>
-      </div>
-      <div class="d-meta">
-        <span class="d-state">Connecting…</span>
-        <span class="d-stats"><span class="d-speed"></span><span class="d-percent">0%</span></span>
-      </div>
     `;
+    const poster = card.querySelector('.d-thumb img');
+    if (poster) poster.addEventListener('error', () => poster.remove(), { once: true });
     card.querySelector('.btn-play').addEventListener('click', () => playTorrent(hash, title));
+    card.querySelector('.btn-toggle-download').addEventListener('click', e => {
+      setDownloadPaused(hash, e.currentTarget.dataset.paused !== 'true', e.currentTarget);
+    });
     const remove = card.querySelector('.btn-trash');
     remove.setAttribute('aria-label', `Remove transfer: ${title}`);
     remove.addEventListener('click', () => deleteDownload(hash));
@@ -655,15 +833,57 @@ function renderDownloadsList() {
 function formatDownloadState(state) {
   const labels = {
     downloading: 'Downloading', stalledDL: 'Waiting for peers', queuedDL: 'Queued',
-    metaDL: 'Loading metadata', pausedDL: 'Paused', forcedDL: 'Downloading',
-    uploading: 'Seeding', stalledUP: 'Completed', queuedUP: 'Completed', pausedUP: 'Completed',
+    metaDL: 'Loading metadata', pausedDL: 'Paused', stoppedDL: 'Paused', forcedDL: 'Downloading',
+    uploading: 'Seeding', stalledUP: 'Completed', queuedUP: 'Completed', pausedUP: 'Completed', stoppedUP: 'Completed',
     forcedUP: 'Seeding', checkingDL: 'Checking files', checkingUP: 'Checking files',
     moving: 'Moving files', missingFiles: 'Missing files', error: 'Error'
   };
   return labels[state] || (state ? state.replace(/([a-z])([A-Z])/g, '$1 $2') : 'Connecting…');
 }
 
+function formatEta(etaSeconds, progress, state) {
+  if (progress >= 100) return 'Completed';
+  if (['pausedDL', 'stoppedDL', 'paused', 'stopped'].includes(state)) return 'Paused';
+  if (etaSeconds == null) return 'ETA unavailable';
+  const seconds = Number(etaSeconds);
+  if (!Number.isFinite(seconds) || seconds < 0 || seconds >= 8640000) return 'ETA unavailable';
+  if (seconds < 60) return 'Less than a minute';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hr ${minutes % 60} min`;
+  const days = Math.floor(hours / 24);
+  return `${days} d ${hours % 24} hr`;
+}
+
+async function setDownloadPaused(hash, paused, button) {
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  try {
+    const res = await fetch(`${apiBase()}/torrent/pause?torrent_hash=${encodeURIComponent(hash)}&paused=${paused}`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `Download control failed (${res.status})`);
+
+    const current = downloadStatuses.get(hash);
+    if (current && !current.error) {
+      current.state = paused ? 'pausedDL' : 'downloading';
+      updateDownloadCard(document.getElementById(`dl-${hash}`), current);
+    } else {
+      button.dataset.paused = String(paused);
+      button.setAttribute('aria-label', `${paused ? 'Resume' : 'Pause'} download`);
+      button.title = `${paused ? 'Resume' : 'Pause'} download`;
+      button.innerHTML = `${paused ? LIBRARY_ICONS.play : LIBRARY_ICONS.pause} ${paused ? 'Resume' : 'Pause'}`;
+    }
+  } catch (err) {
+    showAppAlert(err.message || `Couldn't reach the backend at ${apiBase()}`, 'Download control failed');
+  } finally {
+    button.disabled = false;
+    button.removeAttribute('aria-busy');
+  }
+}
+
 function updateDownloadCard(card, status) {
+  if (!card) return;
   if (status.error) {
     card.classList.add('errored');
     const bar = card.querySelector('.download-bar');
@@ -671,12 +891,13 @@ function updateDownloadCard(card, status) {
     bar.setAttribute('aria-valuetext', 'Progress unavailable');
     card.querySelector('.d-state').textContent = 'Unavailable';
     card.querySelector('.d-speed').textContent = '';
+    card.querySelector('.d-eta').classList.add('hidden');
     card.querySelector('.d-percent').textContent = '';
     let error = card.querySelector('.d-error');
     if (!error) {
       error = document.createElement('div');
       error.className = 'd-error';
-      card.appendChild(error);
+      card.querySelector('.d-main').appendChild(error);
     }
     error.textContent = status.error;
     return;
@@ -690,8 +911,19 @@ function updateDownloadCard(card, status) {
   bar.querySelector('.download-bar-fill').style.width = `${progress}%`;
   card.querySelector('.d-state').textContent = progress >= 100 ? 'Completed' : formatDownloadState(status.state);
   card.querySelector('.d-percent').textContent = `${progress}%`;
+  const noEta = progress >= 100 || status.state === 'missingFiles';
+  const eta = card.querySelector('.d-eta');
+  eta.classList.toggle('hidden', noEta);
+  if (!noEta) eta.textContent = formatEta(status.eta_seconds, progress, status.state);
   const speed = Number(status.dlspeed_kb) || 0;
   card.querySelector('.d-speed').textContent = speed >= 1024 ? `${(speed / 1024).toFixed(1)} MB/s` : speed > 0 ? `${speed} KB/s` : '';
+  const pauseButton = card.querySelector('.btn-toggle-download');
+  const paused = ['pausedDL', 'stoppedDL', 'paused', 'stopped'].includes(status.state);
+  pauseButton.dataset.paused = String(paused);
+  pauseButton.classList.toggle('hidden', progress >= 100);
+  pauseButton.setAttribute('aria-label', `${paused ? 'Resume' : 'Pause'} download`);
+  pauseButton.title = `${paused ? 'Resume' : 'Pause'} download`;
+  pauseButton.innerHTML = `${paused ? LIBRARY_ICONS.play : LIBRARY_ICONS.pause} ${paused ? 'Resume' : 'Pause'}`;
   card.querySelector('.btn-play').classList.toggle('hidden', progress < 100);
 }
 
@@ -722,54 +954,27 @@ function openSocketFor(hash) {
 }
 
 async function playTorrent(hash, title) {
-  if (Settings.get('playerMode') === 'system') {
-    let path;
-    try {
-      const res = await fetch(`${apiBase()}/torrent/file?torrent_hash=${encodeURIComponent(hash)}`);
-      if (!res.ok) { alert('Could not locate the downloaded file.'); return; }
-      ({ path } = await res.json());
-    } catch (err) {
-      console.error('[playTorrent] backend fetch failed:', err);
-      alert(`Couldn't reach the backend at ${apiBase()}`);
+  let filePath;
+  try {
+    const res = await fetch(`${apiBase()}/torrent/file?torrent_hash=${encodeURIComponent(hash)}`);
+    if (!res.ok) {
+      showAppAlert(`Could not locate the downloaded file for ${title}.`, 'File not found');
       return;
     }
-
-    // Deliberately a separate try/catch, not nested inside the one above -
-    // a failure here (e.g. no default app for this file type) must never
-    // get mislabeled as a backend connectivity problem.
-    try {
-      await window.pyflixNative.playFile(path);
-    } catch (err) {
-      console.error('[playTorrent] system player launch failed:', err);
-      alert(`Couldn't open with the system player: ${err.message || err}`);
-    }
+    ({ path: filePath } = await res.json());
+  } catch (err) {
+    console.error('[playTorrent] backend file lookup failed:', err);
+    showAppAlert(`Couldn't reach the backend at ${apiBase()}`, 'Backend unavailable');
     return;
   }
 
   try {
-    const completedList = Downloads._items.filter(i => completedHashes.has(i.hash));
-    const queue = await Promise.all(completedList.map(async (i) => {
-      const res = await fetch(`${apiBase()}/torrent/file?torrent_hash=${encodeURIComponent(i.hash)}`);
-      if (!res.ok) return null;
-      const { path } = await res.json();
-      return { hash: i.hash, title: i.title, path };
-    }));
-    const validQueue = queue.filter(Boolean);
-    const queueIdx = validQueue.findIndex(i => i.hash === hash);
-    const chosen = validQueue[queueIdx] || { hash, title, path: null };
-
-    if (!chosen.path) {
-      const res = await fetch(`${apiBase()}/torrent/file?torrent_hash=${encodeURIComponent(hash)}`);
-      if (!res.ok) { alert('Could not locate the downloaded file.'); return; }
-      chosen.path = (await res.json()).path;
-    }
-
-    window.PyFlixPlayer.open({ path: chosen.path, title: chosen.title, hash: chosen.hash, queueList: validQueue, queueIdx: Math.max(queueIdx, 0) });
-  } catch {
-    alert(`Couldn't reach the backend at ${apiBase()}`);
+    await window.pyflixNative.openFile(filePath);
+  } catch (err) {
+    console.error('[playTorrent] default media app failed to open file:', err);
+    showAppAlert(`Couldn't open ${title} with your default media app. Check which app is set to open video files.\n\n${err.message || err}`, 'Could not open file');
   }
 }
-
 // ══════════════════════════════════════════════════════════════════════
 // DISCOVER (trending/popular rows, movies + TV, plus a personalized row)
 // ══════════════════════════════════════════════════════════════════════
@@ -779,17 +984,6 @@ const DISCOVER_ROWS = [
   { title: 'Popular Movies',     category: 'popular',  media_type: 'movie' },
   { title: 'Popular TV Shows',   category: 'popular',  media_type: 'tv' },
 ];
-
-document.getElementById('resFilter').addEventListener('click', (e) => {
-  const btn = e.target.closest('.seg');
-  if (!btn) return;
-  document.querySelectorAll('#resFilter .seg').forEach(b => b.classList.toggle('active', b === btn));
-  // Note: /browse only returns TMDB metadata, not per-title torrent
-  // availability, so there's no real resolution data to filter Discover
-  // by yet — this toggle is visual-only for now (matches the mockup's
-  // layout; wiring it up would need a Jackett lookup per poster, which
-  // isn't something the backend does for a browse-grid today).
-});
 
 function pickRecommendationSeed() {
   // Most recently saved item that has a tmdbId (Saved.toggle uses
@@ -876,7 +1070,7 @@ function loadHomePopular() {
   homePopularSource = null;
   homePopularRequest = request;
   grid.setAttribute('aria-busy', 'true');
-  grid.replaceChildren(...Array.from({ length: 3 }, () => {
+  grid.replaceChildren(...Array.from({ length: 4 }, () => {
     const placeholder = document.createElement('span');
     placeholder.className = 'home-popular-placeholder';
     placeholder.setAttribute('aria-hidden', 'true');
@@ -897,7 +1091,7 @@ function loadHomePopular() {
       const j = Math.floor(Math.random() * (i + 1));
       [picks[i], picks[j]] = [picks[j], picks[i]];
     }
-    grid.replaceChildren(...picks.slice(0, 3).map(renderHomePopularCard));
+    grid.replaceChildren(...picks.slice(0, 4).map(renderHomePopularCard));
     grid.setAttribute('aria-busy', 'false');
     if (picks.length) {
       homePopularSource = source;
@@ -950,6 +1144,10 @@ async function runDiscover() {
 
 const ROW_ARROW_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>`;
 
+function scrollDiscoverRow(row, direction) {
+  row.scrollBy({ left: direction * row.clientWidth * 0.82, behavior: 'smooth' });
+}
+
 function renderDiscoverRow(title, items) {
   const section = document.createElement('div');
   section.className = 'discover-row';
@@ -963,26 +1161,37 @@ function renderDiscoverRow(title, items) {
 
   const row = document.createElement('div');
   row.className = 'poster-row';
-  items.forEach(item => row.appendChild(renderPosterCard(item)));
+  items.forEach((item, index) => {
+    const card = renderPosterCard(item);
+    card.classList.add('discover-poster-card');
+    card.style.setProperty('--card-index', Math.min(index, 7));
+    card.addEventListener('animationend', () => card.classList.remove('discover-poster-card'), { once: true });
+    row.appendChild(card);
+  });
 
   const leftBtn = document.createElement('button');
-  leftBtn.className = 'row-arrow row-arrow-left disabled';
+  leftBtn.className = 'row-arrow liquid-glass-surface row-arrow-left disabled';
   leftBtn.setAttribute('aria-label', 'Scroll left');
   leftBtn.innerHTML = ROW_ARROW_SVG;
 
   const rightBtn = document.createElement('button');
-  rightBtn.className = 'row-arrow row-arrow-right';
+  rightBtn.className = 'row-arrow liquid-glass-surface row-arrow-right';
   rightBtn.setAttribute('aria-label', 'Scroll right');
   rightBtn.innerHTML = ROW_ARROW_SVG;
 
   const updateArrows = () => {
-    leftBtn.classList.toggle('disabled', row.scrollLeft <= 4);
-    rightBtn.classList.toggle('disabled', row.scrollLeft >= row.scrollWidth - row.clientWidth - 4);
+    const atStart = row.scrollLeft <= 4;
+    const atEnd = row.scrollLeft >= row.scrollWidth - row.clientWidth - 4;
+    leftBtn.disabled = atStart;
+    rightBtn.disabled = atEnd;
+    leftBtn.classList.toggle('disabled', atStart);
+    rightBtn.classList.toggle('disabled', atEnd);
   };
 
-  leftBtn.addEventListener('click', () => row.scrollBy({ left: -row.clientWidth * 0.85, behavior: 'smooth' }));
-  rightBtn.addEventListener('click', () => row.scrollBy({ left: row.clientWidth * 0.85, behavior: 'smooth' }));
+  leftBtn.addEventListener('click', () => scrollDiscoverRow(row, -1));
+  rightBtn.addEventListener('click', () => scrollDiscoverRow(row, 1));
   row.addEventListener('scroll', updateArrows);
+  row.updateArrows = updateArrows;
 
   wrap.appendChild(leftBtn);
   wrap.appendChild(row);
@@ -993,6 +1202,9 @@ function renderDiscoverRow(title, items) {
   // scrollWidth/clientWidth aren't accurate until the row is laid out and
   // in the document - defer the initial check a frame.
   requestAnimationFrame(updateArrows);
+  const arrowResizeObserver = new ResizeObserver(updateArrows);
+  arrowResizeObserver.observe(row);
+  arrowResizeObserver.observe(wrap);
 
   return section;
 }
@@ -1012,70 +1224,46 @@ function renderPosterCard(item) {
         <div class="t">${escapeHtml(item.title)}</div>
         <div class="y">${item.year || ''}</div>
       </div>
-      <button class="bookmark-btn ${isSaved ? 'bookmarked' : ''}">
-        <img src="icons/${isSaved ? 'icons8-bookmark-96.png' : 'icons8-bookmark-96II.png'}"
-        class="poster-bookmark"
-        alt="Bookmark">
+      <button class="bookmark-btn ${isSaved ? 'bookmarked' : ''}" type="button"
+        aria-label="${isSaved ? 'Remove bookmark' : 'Bookmark'} ${escapeHtml(item.title)}" aria-pressed="${isSaved}">
+        ${LIBRARY_ICONS.bookmark}
       </button>
     </div>
   `;
-  // console.log(img.getAttribute("src"));
   card.querySelector('.poster-thumb').addEventListener('click', () => {
     goToView('home');
     document.getElementById('searchQuery').value = item.title;
     runSearch(item.title);
   });
   card.querySelector('.bookmark-btn').addEventListener('click', (e) => {
-      e.stopPropagation();
-  
-      const btn = e.currentTarget;
-      const img = btn.querySelector('.poster-bookmark');
-      const wasSaved = btn.classList.contains('bookmarked');
-  
-      Saved.toggle({
-          key: `discover-${item.id}`,
-          title: item.title,
-          year: item.year,
-          rating: item.rating,
-          poster_url: item.poster_url,
-          resolution: null,
-          magnet: null,
-          link: null,
-          sourceTitle: item.title,
-          season: null,
-          episode: null,
-          tmdbId: item.id
-      });
-  
-      if (!wasSaved) {
-          btn.classList.add('bookmarked');
-  
-          img.src = `icons/icons8-bookmark-48.apng.png${Date.now()}`;
-  
-          setTimeout(() => {
-              img.src = 'icons/icons8-bookmark-96.png';
-          }, 500); // Adjust to your GIF's duration
-      } else {
-          btn.classList.remove('bookmarked');
-          img.src = 'icons/icons8-bookmark-96II.png';
-      }
+    e.stopPropagation();
+    const btn = e.currentTarget;
+    const saved = !btn.classList.contains('bookmarked');
+    Saved.toggle({
+      key: `discover-${item.id}`,
+      title: item.title,
+      year: item.year,
+      rating: item.rating,
+      poster_url: item.poster_url,
+      resolution: null,
+      magnet: null,
+      link: null,
+      sourceTitle: item.title,
+      season: null,
+      episode: null,
+      tmdbId: item.id
+    });
+
+    btn.classList.toggle('bookmarked', saved);
+    btn.setAttribute('aria-pressed', String(saved));
+    btn.setAttribute('aria-label', `${saved ? 'Remove bookmark' : 'Bookmark'} ${item.title}`);
+    btn.classList.remove('bookmark-pop');
+    void btn.offsetWidth;
+    btn.classList.add('bookmark-pop');
+    btn.addEventListener('animationend', () => btn.classList.remove('bookmark-pop'), { once: true });
   });
   return card;
 }
-const toggle = document.getElementById("playerModeToggle");
-const buttons = toggle.querySelectorAll(".seg");
-
-buttons.forEach(btn => {
-    btn.addEventListener("click", () => {
-        buttons.forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-
-        toggle.classList.toggle(
-            "system",
-            btn.dataset.value === "system"
-        );
-    });
-});
 // ══════════════════════════════════════════════════════════════════════
 // Small helpers
 // ══════════════════════════════════════════════════════════════════════
@@ -1109,9 +1297,8 @@ function updateBadges() {
 // INIT
 // ══════════════════════════════════════════════════════════════════════
 Settings.load();
-applyTheme(Settings.get('theme'));
-renderThemeGrid();
 populateSettingsForm();
+wireCustomSelects();
 wireSettingsForm();
 
 Saved.load();

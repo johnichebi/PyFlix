@@ -21,7 +21,8 @@ from app.services.tmdb import (
 from app.services.jackett import clear_cache as clear_jackett_cache
 from app.services.qbittorrent import (
     get_torrent_by_name, get_torrent_hash_from_magnet, QBittorrentUnavailable,
-    get_torrent_status, add_torrent_simple, get_torrent_main_file, remove_torrent
+    get_torrent_status, add_torrent_simple, get_torrent_main_file, remove_torrent,
+    set_torrent_paused
 )
 
 
@@ -93,7 +94,13 @@ async def download_torrent(request: DownloadRequest):
 
     try:
         # result = add_torrent_with_fallback(candidates, save_path=request.save_path)
-        result = await asyncio.to_thread(add_torrent_simple, candidates, save_path=request.save_path)
+        result = await asyncio.to_thread(
+            add_torrent_simple,
+            candidates,
+            save_path=request.save_path,
+            sequential_download=request.sequential_download,
+            seed_after_completion=request.seed_after_completion,
+        )
     except QBittorrentUnavailable as e:
         raise HTTPException(status_code=503, detail=str(e))
 
@@ -146,6 +153,20 @@ async def get_status(torrent_hash: str = None, title: str = None):
 
     return TorrentStatus(**status)
 
+
+@router.post("/torrent/pause")
+async def set_torrent_pause(torrent_hash: str, paused: bool):
+    if not torrent_hash:
+        raise HTTPException(status_code=400, detail="Torrent hash is required")
+    try:
+        await asyncio.to_thread(set_torrent_paused, torrent_hash, paused)
+    except QBittorrentUnavailable as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Could not update torrent state: {e}")
+    download_lookup.invalidate()
+    return {"success": True, "paused": paused}
+
 _TERMINAL_STATES = {"stalledUP", "uploading", "pausedUP", "queuedUP", "forcedUP"}
 
 @router.websocket("/ws/status")
@@ -174,7 +195,7 @@ async def websocket_torrent_status(websocket: WebSocket, torrent_hash: str= None
             if status["state"] in _TERMINAL_STATES and status["progress"] >= 100:
                 break
             
-            await asyncio.sleep(2)
+            await asyncio.sleep(1)
     except WebSocketDisconnect:
         pass
     except (ConnectionError, OSError) as e:
