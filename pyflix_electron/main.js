@@ -28,6 +28,10 @@ app.whenReady().then(() => {
     }
     return true;
   });
+  ipcMain.handle('open-support-page', async () => {
+    await shell.openExternal('https://github.com/johnichebi/PyFlix/issues');
+    return true;
+  });
   ipcMain.handle('choose-download-folder', async (event, currentPath) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     const result = await dialog.showOpenDialog(win, {

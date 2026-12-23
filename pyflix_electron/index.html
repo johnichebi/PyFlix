@@ -36,6 +36,10 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6M20 6l-6 6 6 6"/></svg>
       <span class="rail-label">Collapse sidebar</span>
     </button>
+    <button class="rail-btn" data-view="guide" title="Setup guide">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M4 5.5v12M8 7h8M8 11h8M8 15h5"/></svg>
+      <span class="rail-label">Guide</span>
+    </button>
     <button class="rail-btn" data-view="settings" title="Settings">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
       <span class="rail-label">Settings</span>
@@ -94,11 +98,17 @@
 
     <!-- DISCOVER -->
     <section class="view" data-view="discover">
-      <div class="view-header">
-        <h1>Discover</h1>
-        <p>Trending, popular, and picks based on what you've saved</p>
+      <div class="view-header discover-header">
+        <div>
+          <h1>Discover</h1>
+          <p>Trending, popular, and picks based on what you've saved</p>
+        </div>
+        <button id="discoverReloadBtn" class="discover-reload-btn" type="button" aria-label="Reload Discover" title="Reload Discover">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.4-3"/></svg>
+          <span>Reload</span>
+        </button>
       </div>
-      <div id="discoverMessage" class="message hidden" role="status" aria-live="polite">
+      <div id="discoverMessage" class="message discover-message hidden" role="status" aria-live="polite">
         <span class="message-text"></span>
         <button class="msg-close" type="button" aria-label="Dismiss">&times;</button>
       </div>
@@ -123,10 +133,68 @@
       <div id="downloadsListEl" class="stack-list"></div>
     </section>
 
+    <!-- SETUP GUIDE -->
+    <section class="view" data-view="guide">
+      <div class="view-header">
+        <h1>Setup guide</h1>
+      </div>
+      <p class="guide-intro">Configure Jackett and qBittorent</p>
+      <div class="guide-grid">
+        <article class="guide-card">
+          <h2>1. Configure Jackett</h2>
+          <ol>
+            <li>Install Jackett via the PyFlix installer.</li>
+            <li>Open Jackett at <code>http://127.0.0.1:9117</code> and add these indexers: </li>
+              <strong>LimeTorrents</strong>
+              <strong>The Pirate Bay</strong>
+              <strong>Torrent Downloads</strong>
+              <strong>TorrentDownload</strong> and
+              <strong>TorrentGalaxyClone</strong>
+          </ol>
+        </article>
+        <article class="guide-card">
+          <h2>2. Configure qBittorrent</h2>
+          <ol>
+            <li>Install qBittorrent via the PyFlix installer.</li>
+            <li>In qBittorrent, open <strong>Tools → Options → Web UI</strong> and enable the Web User Interface.</li>
+            <li>Set a Web UI username and password. Keep the default address at <code>http://127.0.0.1:8080</code> unless you changed the port.</li>
+            <li>For future launches, enable starting qBittorrent with Windows and starting it minimized to the notification area.</li>
+          </ol>
+        </article>
+        <article class="guide-card guide-card-wide">
+          <h2>3. Connect PyFlix</h2>
+          <ol>
+            <li>Open <strong>Settings → Services</strong> in PyFlix.</li>
+            <li>Enter the Jackett API key, qBittorrent username, and password.</li>
+            <li>Choose <strong>Save connections</strong>, then <strong>Test connections</strong> to check both services.</li>
+            <li><strong>Note</strong>: Leave the Jackett and qBittorrent Web UI URLs as default unless you need to change them.</li>
+          </ol>
+        </article>
+      </div>
+      <p class="guide-support">Need Help? <a id="supportLink" href="https://github.com/johnichebi/PyFlix/issues">Contact support</a></p>
+    </section>
+
     <!-- SETTINGS -->
     <section class="view" data-view="settings">
       <div class="view-header">
         <h1>Settings</h1>
+      </div>
+
+      <div class="settings-section connection-settings">
+        <h2>Services</h2>
+        <p class="settings-section-intro">Connect PyFlix to Jackett and qBittorrent running on this PC. </p>
+        <div class="connection-grid">
+          <label class="connection-field"><span>Jackett address</span><input id="jackettUrl" type="url" autocomplete="url" placeholder="http://localhost:9117"></label>
+          <label class="connection-field"><span>Jackett API key</span><input id="jackettApiKey" type="password" autocomplete="new-password" placeholder="Enter Jackett API key"></label>
+          <label class="connection-field"><span>qBittorrent Web UI address</span><input id="qbHost" type="url" autocomplete="url" placeholder="http://localhost:8080"></label>
+          <label class="connection-field"><span>qBittorrent username</span><input id="qbUsername" type="text" autocomplete="username" placeholder="Web UI username"></label>
+          <label class="connection-field"><span>qBittorrent password</span><input id="qbPassword" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved password"></label>
+        </div>
+        <div class="connection-actions">
+          <button id="saveConnectionsBtn" class="btn-primary" type="button">Save connections</button>
+          <button id="testConnectionsBtn" class="btn-outline" type="button">Test connections</button>
+          <span id="connectionsStatus" class="connections-status" role="status" aria-live="polite"></span>
+        </div>
       </div>
 
       <div class="settings-section">

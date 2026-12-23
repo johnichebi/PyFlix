@@ -13,7 +13,8 @@ from app.utils.quality import parse_quality
 from app.utils.http_client import get_with_retry
 from app.utils.search_timing import timed_stage, timing_note
 
-JACKETT_SEARCH_URL = f"{settings.JACKETT_URL}/api/v2.0/indexers/all/results"
+def _jackett_search_url() -> str:
+    return f"{settings.JACKETT_URL.rstrip('/')}/api/v2.0/indexers/all/results"
 
 JACKETT_CACHE_TLL = 300
 _search_cache = TTLCache(ttl_seconds = JACKETT_CACHE_TLL)
@@ -30,7 +31,7 @@ def has_subtitles(title: str) -> bool:
     return any(kw in title_lower for kw in keywords)
 
 async def _fetch_search_response(query, category, indexer_id=None, *, timeout=30.0, retries=2):
-    url = JACKETT_SEARCH_URL
+    url = _jackett_search_url()
     if indexer_id is not None:
         url = f"{settings.JACKETT_URL.rstrip('/')}/api/v2.0/indexers/{quote(indexer_id, safe='')}/results"
     with timed_stage("jackett.http", indexer=indexer_id or "all"):
@@ -52,7 +53,7 @@ async def _fetch_search_response(query, category, indexer_id=None, *, timeout=30
 async def configured_indexers() -> list[dict]:
     """List configured indexers using Jackett's documented Torznab metadata feed."""
     response = await get_with_retry(
-        f"{JACKETT_SEARCH_URL}/torznab/api",
+        f"{settings.JACKETT_URL.rstrip('/')}/api/v2.0/indexers/all/results/torznab/api",
         params={'apikey': settings.JACKETT_API_KEY, 't': 'indexers', 'configured': 'true'},
         timeout=20.0,
         retries=0,

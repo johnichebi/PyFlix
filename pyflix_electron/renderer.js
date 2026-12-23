@@ -34,6 +34,54 @@ const Settings = {
 function apiBase() { return API_BASE; }
 function wsBase() { return apiBase().replace(/^http/, 'ws'); }
 
+function friendlyErrorMessage(error, { operation = 'complete this action', status = null } = {}) {
+  const raw = typeof error === 'string' ? error : (error?.message || '');
+  const message = raw.toLowerCase();
+  status = status || error?.status || null;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return 'You appear to be offline. Check your internet connection and try again.';
+  }
+  if (message.includes("qbittorrent isn't connected to the internet")) {
+    return 'qBittorrent is running but cannot reach peers online. Check the PC’s internet connection, then retry the download.';
+  }
+  if (message.includes('jackett')) {
+    return 'PyFlix could not connect to Jackett. Check that Jackett is running, then verify its address and API key in Settings → Services.';
+  }
+  if (message.includes('indexer') && (message.includes('unavailable') || message.includes('timed out'))) {
+    return 'Jackett is reachable, but one or more indexers did not respond. Check your internet connection and the indexers in Jackett.';
+  }
+  if (message.includes('qbittorrent') || message.includes('qbit')) {
+    return 'PyFlix could not connect to qBittorrent. Check that its Web UI is enabled and verify the address and login in Settings → Services.';
+  }
+  if (message.includes('internet') || message.includes('metadata lookup') || message.includes('tmdb') || message.includes('network')) {
+    return 'PyFlix could not reach an online service. Check your internet connection and try again.';
+  }
+  if (message.includes('could not extract a title') || message.includes('could not parse the search query')) {
+    return 'PyFlix could not identify that title. Try searching with the movie or show name.';
+  }
+  if (message.includes('no magnet or link')) {
+    return 'This result does not have a usable download link. Try another result.';
+  }
+  if (raw === 'Failed to fetch' || error?.name === 'TypeError' || message.includes('backend')) {
+    return `PyFlix could not reach its backend at ${apiBase()}. Start PyFlix services and try again.`;
+  }
+  if (status === 400 || status === 422) return raw || 'Check the entered information and try again.';
+  return `Something unexpected happened while trying to ${operation}. Please open Guide → Contact support.`;
+}
+
+async function apiErrorFromResponse(response, fallback = 'Request failed') {
+  try {
+    const data = await response.json();
+    const error = new Error(data.detail || fallback);
+    error.status = response.status;
+    return error;
+  } catch {
+    const error = new Error(fallback);
+    error.status = response.status;
+    return error;
+  }
+}
+
 // Electron's renderer supports the standard Web Notification API directly.
 function notify(title, body) {
   if (!Settings.get('desktopNotifications')) return;
@@ -55,6 +103,84 @@ function populateSettingsForm() {
     else el.value = s[key];
   });
   document.getElementById('downloadPath').value = Settings.get('downloadPath') || '';
+}
+
+function setConnectionsStatus(text, state = '') {
+  const status = document.getElementById('connectionsStatus');
+  status.textContent = text;
+  if (state) status.dataset.state = state;
+  else delete status.dataset.state;
+}
+
+async function loadConnectionSettings() {
+  try {
+    const response = await fetch(`${apiBase()}/settings/connections`);
+    if (!response.ok) throw new Error('Could not load connection settings.');
+    const data = await response.json();
+    document.getElementById('jackettUrl').value = data.jackett_url || 'http://localhost:9117';
+    document.getElementById('jackettApiKey').placeholder = data.jackett_api_key_configured ? 'Saved' : 'Enter Jackett API key';
+    document.getElementById('qbHost').value = data.qb_host || 'http://localhost:8080';
+    document.getElementById('qbUsername').value = data.qb_username || '';
+    document.getElementById('qbPassword').placeholder = data.qb_password_configured ? 'Saved' : 'Enter Web UI password';
+  } catch (error) {
+    setConnectionsStatus('Backend unavailable. Start PyFlix services, then reload Settings.', 'error');
+  }
+}
+
+function wireConnectionSettings() {
+  const saveButton = document.getElementById('saveConnectionsBtn');
+  const testButton = document.getElementById('testConnectionsBtn');
+  saveButton.addEventListener('click', async () => {
+    saveButton.disabled = true;
+    setConnectionsStatus('Saving…');
+    try {
+      const response = await fetch(`${apiBase()}/settings/connections`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jackett_url: document.getElementById('jackettUrl').value.trim(),
+          jackett_api_key: document.getElementById('jackettApiKey').value,
+          qb_host: document.getElementById('qbHost').value.trim(),
+          qb_username: document.getElementById('qbUsername').value.trim(),
+          qb_password: document.getElementById('qbPassword').value
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        const error = new Error(data.detail || 'Could not save connection settings.');
+        error.status = response.status;
+        throw error;
+      }
+      document.getElementById('jackettApiKey').value = '';
+      document.getElementById('qbPassword').value = '';
+      document.getElementById('jackettApiKey').placeholder = 'Saved — enter a new key to replace it';
+      document.getElementById('qbPassword').placeholder = 'Saved — leave blank to keep it';
+      setConnectionsStatus('Connections saved.', 'success');
+    } catch (error) {
+      setConnectionsStatus(friendlyErrorMessage(error, { operation: 'save connection settings' }), 'error');
+    } finally {
+      saveButton.disabled = false;
+    }
+  });
+
+  testButton.addEventListener('click', async () => {
+    testButton.disabled = true;
+    setConnectionsStatus('Testing connections…');
+    try {
+      const response = await fetch(`${apiBase()}/settings/connections/test`, { method: 'POST' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Connection test failed.');
+      const failures = [];
+      if (!data.jackett) failures.push(friendlyErrorMessage(`Jackett: ${data.errors?.jackett || 'unavailable'}`));
+      if (!data.qbittorrent) failures.push(friendlyErrorMessage(`qBittorrent: ${data.errors?.qbittorrent || 'unavailable'}`));
+      if (failures.length) setConnectionsStatus(failures.join(' '), 'error');
+      else setConnectionsStatus('Jackett and qBittorrent are connected.', 'success');
+    } catch (error) {
+      setConnectionsStatus(friendlyErrorMessage(error, { operation: 'test service connections' }), 'error');
+    } finally {
+      testButton.disabled = false;
+    }
+  });
 }
 
 function wireSettingsForm() {
@@ -207,6 +333,7 @@ document.querySelectorAll('.rail-btn[data-view]').forEach(btn => {
     if (changedView) document.querySelector('.content').scrollTop = 0;
     if (btn.dataset.view === 'discover') {
       requestAnimationFrame(() => document.querySelectorAll('.poster-row').forEach(row => row.updateArrows?.()));
+      if (!discoverHasLoaded) runDiscover();
     }
     if (btn.dataset.view === 'home') loadHomePopular();
   });
@@ -216,7 +343,7 @@ function setSidebarCollapsed(collapsed) {
   const app = document.querySelector('.app');
   const toggle = document.getElementById('sidebarToggle');
   app.classList.toggle('sidebar-collapsed', collapsed);
-  const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+  const label = collapsed ? 'Expand sidebar' : 'Collapse';
   toggle.setAttribute('aria-label', label);
   toggle.title = label;
   toggle.querySelector('.rail-label').textContent = label;
@@ -225,6 +352,10 @@ function setSidebarCollapsed(collapsed) {
 
 document.getElementById('sidebarToggle').addEventListener('click', () => {
   setSidebarCollapsed(!document.querySelector('.app').classList.contains('sidebar-collapsed'));
+});
+document.getElementById('supportLink').addEventListener('click', event => {
+  event.preventDefault();
+  window.pyflixNative.openSupportPage();
 });
 setSidebarCollapsed(localStorage.getItem('pyflix.sidebarCollapsed') === 'true');
 
@@ -372,7 +503,7 @@ async function runSearch(query) {
     if (controller.signal.aborted) return;
     if (event.type === 'error') {
       searchResults.innerHTML = '';
-      setSearchProgress(event.message || 'Search failed.', null, 'error');
+      setSearchProgress(friendlyErrorMessage(event.message || 'Search failed.', { operation: 'search' }), null, 'error');
       completed = true;
     } else if (event.type === 'progress') {
       indexerProgress = event.total ? Math.round((event.completed / event.total) * 100) : 0;
@@ -399,11 +530,12 @@ async function runSearch(query) {
     let res = await fetch(`${apiBase()}/search/stream`, options);
     if (res.status === 404) {
       res = await fetch(`${apiBase()}/search`, options);
-      if (!res.ok) throw new Error('Search failed');
+      if (!res.ok) throw await apiErrorFromResponse(res, 'Search failed');
       handleEvent({ type: 'complete', data: await res.json() });
       return;
     }
-    if (!res.ok || !res.body) throw new Error('Search failed');
+    if (!res.ok) throw await apiErrorFromResponse(res, 'Search failed');
+    if (!res.body) throw new Error('Search response was empty');
 
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -424,7 +556,7 @@ async function runSearch(query) {
   } catch (error) {
     if (controller.signal.aborted) return;
     searchResults.innerHTML = '';
-    setSearchProgress(`Search failed. Check the backend at ${apiBase()}.`, null, 'error');
+    setSearchProgress(friendlyErrorMessage(error, { operation: 'search' }), null, 'error');
     console.error(`Search failed. Check the backend at ${apiBase()}.`, error);
   } finally {
     if (activeSearchController === controller) activeSearchController = null;
@@ -558,15 +690,15 @@ async function downloadResult(result, buttonEl) {
     const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
-      showAppAlert(data.detail || `Download failed (${res.status})`, 'Download failed');
+      showAppAlert(friendlyErrorMessage(data.detail || `Download failed (${res.status})`, { operation: 'start the download', status: res.status }), 'Download failed');
       return;
     }
 
     buttonEl.textContent = 'Downloading…';
     if (data.torrent_hash) trackDownload(data.torrent_hash, result.title, show.poster_url);
     goToView('downloads');
-  } catch {
-    showAppAlert(`Couldn't reach the backend at ${apiBase()}`, 'Backend unavailable');
+  } catch (error) {
+    showAppAlert(friendlyErrorMessage(error, { operation: 'start the download' }), 'Download failed');
   } finally {
     buttonEl.disabled = false;
     buttonEl.innerHTML = originalMarkup;
@@ -615,7 +747,7 @@ function renderLibraryEmpty(list, kind) {
     <div class="library-empty">
       <div class="library-empty-icon" aria-hidden="true">${bookmarks ? LIBRARY_ICONS.bookmark : LIBRARY_ICONS.download}</div>
       <h2>${bookmarks ? 'No bookmarks yet' : 'No downloads yet'}</h2>
-      <p>${bookmarks ? 'Save a title from Search or Discover to find it here later.' : 'Choose a title in Search to start a download. Your transfers will appear here.'}</p>
+      <p>${bookmarks ? 'Save a title to find it here later.' : 'Your transfers will appear here.'}</p>
       <button class="library-search" type="button">${LIBRARY_ICONS.search} Search titles</button>
     </div>
   `;
@@ -696,11 +828,11 @@ async function downloadSavedItem(item, buttonEl) {
       })
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) { showAppAlert(data.detail || `Download failed (${res.status})`, 'Download failed'); return; }
+    if (!res.ok) { showAppAlert(friendlyErrorMessage(data.detail || `Download failed (${res.status})`, { operation: 'start the download', status: res.status }), 'Download failed'); return; }
     if (data.torrent_hash) trackDownload(data.torrent_hash, item.title, item.poster_url);
     goToView('downloads');
-  } catch {
-    showAppAlert(`Couldn't reach the backend at ${apiBase()}`, 'Backend unavailable');
+  } catch (error) {
+    showAppAlert(friendlyErrorMessage(error, { operation: 'start the download' }), 'Download failed');
   } finally {
     buttonEl.disabled = false;
     buttonEl.innerHTML = originalMarkup;
@@ -751,11 +883,11 @@ async function deleteDownload(hash) {
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      showAppAlert(err.detail || `Couldn't remove it (${res.status})`, 'Could not remove download');
+      showAppAlert(friendlyErrorMessage(err.detail || `Couldn't remove the file (${res.status})`, { operation: 'remove the download', status: res.status }), 'Could not remove download');
       return;
     }
-  } catch {
-    showAppAlert(`Couldn't reach the backend at ${apiBase()}`, 'Backend unavailable');
+  } catch (error) {
+    showAppAlert(friendlyErrorMessage(error, { operation: 'remove the download' }), 'Could not remove download');
     return;
   }
  
@@ -861,8 +993,7 @@ async function setDownloadPaused(hash, paused, button) {
   button.setAttribute('aria-busy', 'true');
   try {
     const res = await fetch(`${apiBase()}/torrent/pause?torrent_hash=${encodeURIComponent(hash)}&paused=${paused}`, { method: 'POST' });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.detail || `Download control failed (${res.status})`);
+    if (!res.ok) throw await apiErrorFromResponse(res, `Download control failed (${res.status})`);
 
     const current = downloadStatuses.get(hash);
     if (current && !current.error) {
@@ -875,7 +1006,7 @@ async function setDownloadPaused(hash, paused, button) {
       button.innerHTML = `${paused ? LIBRARY_ICONS.play : LIBRARY_ICONS.pause} ${paused ? 'Resume' : 'Pause'}`;
     }
   } catch (err) {
-    showAppAlert(err.message || `Couldn't reach the backend at ${apiBase()}`, 'Download control failed');
+    showAppAlert(friendlyErrorMessage(err, { operation: 'change download status' }), 'Download control failed');
   } finally {
     button.disabled = false;
     button.removeAttribute('aria-busy');
@@ -958,13 +1089,15 @@ async function playTorrent(hash, title) {
   try {
     const res = await fetch(`${apiBase()}/torrent/file?torrent_hash=${encodeURIComponent(hash)}`);
     if (!res.ok) {
-      showAppAlert(`Could not locate the downloaded file for ${title}.`, 'File not found');
+      const data = await res.json().catch(() => ({}));
+      const detail = data.detail || `Could not locate the downloaded file for ${title}.`;
+      showAppAlert(res.status === 404 ? detail : friendlyErrorMessage(detail, { operation: 'open the downloaded file', status: res.status }), res.status === 404 ? 'File not found' : 'Could not open file');
       return;
     }
     ({ path: filePath } = await res.json());
   } catch (err) {
     console.error('[playTorrent] backend file lookup failed:', err);
-    showAppAlert(`Couldn't reach the backend at ${apiBase()}`, 'Backend unavailable');
+    showAppAlert(friendlyErrorMessage(err, { operation: 'open the downloaded file' }), 'Could not open file');
     return;
   }
 
@@ -1107,10 +1240,21 @@ function loadHomePopular() {
 
 document.getElementById('homeSeeMore').addEventListener('click', () => goToView('discover'));
 document.getElementById('homePopularRetry').addEventListener('click', loadHomePopular);
+document.getElementById('discoverReloadBtn').addEventListener('click', runDiscover);
+
+let discoverHasLoaded = false;
+let discoverIsLoading = false;
 
 async function runDiscover() {
+  if (discoverIsLoading) return;
+  discoverIsLoading = true;
   const container = document.getElementById('discoverRows');
   const msg = document.getElementById('discoverMessage');
+  const reloadButton = document.getElementById('discoverReloadBtn');
+  reloadButton.disabled = true;
+  reloadButton.classList.add('is-loading');
+  reloadButton.querySelector('span').textContent = 'Loading';
+  reloadButton.setAttribute('aria-label', 'Loading Discover');
   hide(msg);
   container.innerHTML = '';
 
@@ -1125,21 +1269,60 @@ async function runDiscover() {
     });
   }
 
-  // Fetch every row concurrently - sequential fetches here would mean one
-  // slow/failed category delays or blocks everything else on the page.
-  const results = await Promise.all(rows.map(fetchDiscoverRow));
-
-  let anySucceeded = false;
-  results.forEach((items, i) => {
-    if (items && items.length) {
-      anySucceeded = true;
-      container.appendChild(renderDiscoverRow(rows[i].title, items));
-    }
+  const pendingRows = rows.map(row => {
+    const placeholder = renderDiscoverLoadingRow(row.title);
+    container.appendChild(placeholder);
+    return { row, placeholder };
   });
 
-  if (!anySucceeded) {
-    showMessage(msg, "Couldn't load Discover — check your internet connection and try again", true);
+  // Keep each row visible as a skeleton until its own request finishes so a
+  // slow category never leaves the whole page blank or blocks faster rows.
+  try {
+    let anySucceeded = false;
+    await Promise.all(pendingRows.map(async ({ row, placeholder }) => {
+      const items = await fetchDiscoverRow(row);
+      if (items && items.length) {
+        anySucceeded = true;
+        placeholder.replaceWith(renderDiscoverRow(row.title, items));
+      } else {
+        placeholder.remove();
+      }
+    }));
+
+    if (!anySucceeded) {
+      showMessage(msg, 'Could not load Discover. Check your internet connection or TMDB settings and try again. If it keeps failing, open Guide → Contact support.', true);
+    } else {
+      discoverHasLoaded = true;
+    }
+  } finally {
+    discoverIsLoading = false;
+    reloadButton.disabled = false;
+    reloadButton.classList.remove('is-loading');
+    reloadButton.querySelector('span').textContent = 'Reload';
+    reloadButton.setAttribute('aria-label', 'Reload Discover');
   }
+}
+
+function renderDiscoverLoadingRow(title) {
+  const section = document.createElement('section');
+  section.className = 'discover-row discover-loading-row';
+  section.setAttribute('aria-hidden', 'true');
+
+  const heading = document.createElement('h2');
+  heading.className = 'discover-row-title';
+  heading.textContent = title;
+
+  const row = document.createElement('div');
+  row.className = 'discover-skeleton-row';
+  for (let index = 0; index < 6; index += 1) {
+    const card = document.createElement('div');
+    card.className = 'discover-skeleton-card';
+    card.innerHTML = '<div class="discover-skeleton-poster"></div><div class="discover-skeleton-line"></div><div class="discover-skeleton-line short"></div>';
+    row.appendChild(card);
+  }
+
+  section.append(heading, row);
+  return section;
 }
 
 const ROW_ARROW_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>`;
@@ -1213,7 +1396,7 @@ function renderPosterCard(item) {
   const card = document.createElement('div');
   card.className = 'poster-card';
   const isSaved = Saved.has(`discover-${item.id}`);
-  const poster = item.poster_url ? `<img src="${item.poster_url}" alt="" loading="lazy" />` : `<div class="poster-fallback">${escapeHtml(item.title)}</div>`;
+  const poster = item.poster_url ? `<img src="${item.poster_url}" alt="" loading="lazy" decoding="async" />` : `<div class="poster-fallback">${escapeHtml(item.title)}</div>`;
   card.innerHTML = `
     <div class="poster-thumb">
       ${poster}
@@ -1298,8 +1481,10 @@ function updateBadges() {
 // ══════════════════════════════════════════════════════════════════════
 Settings.load();
 populateSettingsForm();
+loadConnectionSettings();
 wireCustomSelects();
 wireSettingsForm();
+wireConnectionSettings();
 
 Saved.load();
 renderSaved();
@@ -1309,4 +1494,3 @@ renderDownloadsList();
 
 updateBadges();
 loadHomePopular();
-runDiscover();
