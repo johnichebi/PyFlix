@@ -1,5 +1,4 @@
 import asyncio
-import threading
 import unittest
 from unittest.mock import AsyncMock, patch
 
@@ -8,7 +7,6 @@ import httpx
 from app.api.schemas import SearchRequest
 from app.core import parser
 from app.services import jackett, search_pipeline
-from app.services.download_lookup import DownloadLookup
 from app.utils import quality
 
 
@@ -105,8 +103,8 @@ class SearchOptimizationTests(unittest.IsolatedAsyncioTestCase):
             yield {"type": "finished", "failed": 1}
 
         with patch.object(search_pipeline, "parse_media_query", AsyncMock(return_value=parsed)), patch.object(
-            search_pipeline.download_lookup, "find", AsyncMock(return_value=None)
-        ), patch.object(search_pipeline, "_metadata", AsyncMock(return_value=([], {"show": show}))), patch.object(
+            search_pipeline, "_metadata", AsyncMock(return_value=([], {"show": show}))
+        ), patch.object(
             search_pipeline, "progressive_indexer_search", batches
         ), patch.object(search_pipeline, "prepare_matching_results", side_effect=lambda raw, *args: raw):
             events = [event async for event in search_pipeline.search_events(SearchRequest(query="Example 2020"))]
@@ -140,27 +138,10 @@ class SearchOptimizationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(parsed["type"], "series")
         self.assertEqual(result["show"]["year"], "2020")
 
-    async def test_duplicate_lookup_is_single_flight_and_invalidated(self):
-        gate = threading.Event()
-        snapshot = [{"name": "Example", "state": "downloading"}]
-
-        def fetch():
-            gate.wait(timeout=2)
-            return snapshot
-
-        lookup = DownloadLookup(ttl=10)
-        with patch("app.services.download_lookup.list_download_snapshots", side_effect=fetch) as fetch_mock:
-            try:
-                pending = await asyncio.gather(lookup.find("Example", wait=0.01), lookup.find("Example", wait=0.01))
-                self.assertEqual(pending, [None, None])
-            finally:
-                gate.set()
-                await lookup._task
-            self.assertEqual(fetch_mock.call_count, 1)
-            self.assertEqual((await lookup.find("Example"))["name"], "Example")
-            lookup.invalidate()
-            await lookup.find("Example", wait=1)
-            self.assertEqual(fetch_mock.call_count, 2)
+    async def test_configured_indexers_can_use_deployment_override(self):
+        with patch.object(jackett.settings, "JACKETT_INDEXERS", "alpha,beta", create=True):
+            result = await jackett.configured_indexers()
+        self.assertEqual([indexer["id"] for indexer in result], ["alpha", "beta"])
 
     async def test_stream_endpoint_returns_ndjson(self):
         from app.main import app

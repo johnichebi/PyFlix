@@ -1,78 +1,92 @@
 # PyFlix
 
-PyFlix is a local-first desktop app for finding movies and shows, searching configured torrent indexers, and managing downloads through qBittorrent. The desktop interface is built with Electron; a FastAPI service connects it to metadata, search, and download services.
+PyFlix is a Windows desktop app for searching movie and TV metadata, checking configured Jackett indexers, and managing downloads with qBittorrent.
 
-> **Project status:** PyFlix is an early-stage project. Setup currently requires several services and API keys. A ready-to-use installer with the backend and services bundled, and a hosted service, are not available yet.
+> **Status:** personal, single-user deployment. The Electron client runs on the PC, while the search backend runs on a private VM over SSH. qBittorrent stays on the PC, so downloaded files are stored locally. This is not a public hosted service or a packaged installer yet.
 
-## What it does
+## Architecture
 
-- Parses movie and TV searches with Groq and matches titles with TMDB metadata.
-- Searches configured Jackett indexers and ranks matching torrent results.
-- Browses popular and trending titles from TMDB.
-- Saves bookmarks and starts downloads in qBittorrent.
-- Tracks download progress over WebSockets, with pause and resume controls.
-- Supports quality filtering, sequential downloading, seeding preferences, and a qBittorrent download-folder choice.
-- Can fetch subtitles from OpenSubtitles after a download completes.
-- Opens downloaded files with the system’s default media player.
-
-## How the services fit together
-
-```text
-Electron client → FastAPI → Groq / TMDB / Jackett / qBittorrent / OpenSubtitles
+```mermaid
+flowchart LR
+    subgraph PC[Windows PC]
+        UI[Electron client]
+        QB[qBittorrent Web UI]
+        UI -->|local qB API| QB
+        UI -->|127.0.0.1:18000| SSH[SSH local forward]
+    end
+    subgraph VM[Private VM]
+        SSH -->|127.0.0.1:8000| API[FastAPI]
+        API --> J[Jackett on 127.0.0.1:9117]
+    end
+    API --> TMDB[TMDB]
+    API --> GROQ[Groq]
+    API --> SUBS[OpenSubtitles]
 ```
 
-The client and backend currently run on the same computer. Jackett and qBittorrent must also be installed and configured there.
+FastAPI and Jackett bind to loopback on the VM. The SSH forward exposes the API only on the client PC’s loopback interface; no FastAPI or Jackett port is published publicly. The SSH private key stays on the PC and OpenSSH uses it to establish the tunnel.
 
-## Requirements
+## Features
 
-- Windows (the supplied `start.bat` uses Windows-specific paths)
-- Python 3.11 or later
+- Search and browse titles with TMDB metadata.
+- Parse search queries with Groq and search configured Jackett indexers concurrently.
+- Save bookmarks and apply a default quality filter.
+- Add, pause, resume, remove, and monitor downloads in local qBittorrent.
+- Configure sequential downloads, seeding, and the local download folder.
+- Fetch a matching OpenSubtitles subtitle after a download completes and save it beside the video.
+- Open completed media with the PC’s default player.
+
+Download progress is polled from local qBittorrent by the Electron main process. The VM does not download or store media files.
+
+## Connect the desktop client
+
+1. Start qBittorrent on the PC and enable its Web UI, normally at `http://127.0.0.1:8080`.
+2. Open PyFlix and go to **Settings → Connections → Local qBittorrent**. Enter the Web UI username and password, then choose **Test & save**. The password is stored with Electron’s OS-backed secure storage.
+3. PyFlix connects to the configured VM automatically over SSH. It uses the previously saved SSH key path, or looks for `ssh-key-2026-08-25.key` in your Windows Downloads folder. Keep the key on this PC and make sure the Windows OpenSSH client is installed.
+4. Use Search or Discover. Downloads continue to run in the PC’s qBittorrent instance.
+
+The installed backend is the single PyFlix VM at `207.127.94.58`; the client does not expose VM connection settings. FastAPI listens on VM loopback port `8000`, Jackett listens on VM loopback port `9117`, and the client uses local port `18000` for its SSH forward. PyFlix retries the tunnel automatically if it drops.
+
+## Local development
+
+### Requirements
+
+- Windows 10 or later
+- Python 3.10 or later
 - Node.js and npm
 - qBittorrent with its Web UI enabled
-- Jackett with at least one indexer configured
-- Groq, TMDB, and Jackett API keys
-- OpenSubtitles API key for automatic subtitle downloads (optional)
+- Jackett with at least one configured indexer
+- Groq and TMDB API keys
+- OpenSubtitles API key for automatic subtitles (optional)
+- OpenSSH client for the VM tunnel
 
-## Local setup on Windows
+### Run the backend locally
 
-### 1. Configure qBittorrent and Jackett
-
-Enable qBittorrent’s Web UI in **Tools → Options → Web UI**. Configure Jackett with the indexers you want to search and note its API key.
-
-The supplied `start.bat` currently starts Jackett and qBittorrent from fixed Windows install paths. If your installation paths differ, edit the script or start those services yourself.
-
-### 2. Configure and run the backend
-
-Install the Python dependencies from the repository root:
-
-```powershell
-python -m pip install -r app/requirements.txt
-```
-
-Create `app/.env`:
+Create `app/.env` with the backend settings:
 
 ```env
 GROQ_API_KEY=your_groq_key
+GROQ_MODEL=your_groq_model
+GROQ_PARSE_MODEL=your_parse_model
 TMDB_API_KEY=your_tmdb_key
 JACKETT_API_KEY=your_jackett_key
-JACKETT_URL=http://localhost:9117
-QB_HOST=http://localhost:8080
-QB_USERNAME=your_qbittorrent_username
-QB_PASSWORD=your_qbittorrent_password
-OPENSUBTITLES_API_KEY=your_opensubtitles_key
+JACKETT_URL=http://127.0.0.1:9117
+# Optional: comma-separated Jackett indexer IDs, such as nyaasi,thepiratebay
+JACKETT_INDEXERS=
+OPENSUBTITLES_API_KEY=
 ```
 
-`OPENSUBTITLES_API_KEY` can be left blank if you do not want automatic subtitles. Keep `.env` private and do not commit it.
+Keep this file private. qBittorrent credentials are entered in the desktop settings and are not part of the backend environment.
 
-To start the local services and backend, run `start.bat` from the repository. It starts Jackett, qBittorrent, and the FastAPI backend. You can also start the backend separately:
+Install the Python dependencies and start the local services:
 
 ```powershell
-python -m app.main
+python -m pip install -r app/requirements.txt
+.\start.bat
 ```
 
-### 3. Start the desktop client
+`start.bat` uses the default Windows Jackett and qBittorrent install paths and starts FastAPI on `127.0.0.1:18000`. When this local API is available, the desktop app uses it; otherwise, it opens the SSH tunnel to the configured VM.
 
-In a second terminal:
+### Run the desktop client
 
 ```powershell
 cd pyflix_electron
@@ -80,46 +94,43 @@ npm install
 npm start
 ```
 
-The client currently connects to `http://127.0.0.1:8000/api`.
+Build the Windows client with `npm run build` from `pyflix_electron`. This packages the Electron app only; it does not bundle Python, Jackett, qBittorrent, or the VM backend.
 
-## Building
+## VM services
 
-From `pyflix_electron`, `npm run build` runs electron-builder for Windows. This currently packages the Electron client only; it does not install or bundle the Python backend, Jackett, or qBittorrent. A built client therefore still needs those services running and configured separately.
+The personal VM deployment uses:
 
-## Current limitations and next steps
+- `pyflix-backend.service`: FastAPI under `/opt/pyflix`, bound to `127.0.0.1:8000`.
+- `pyflix-jackett`: Jackett in its own Docker container, bound to `127.0.0.1:9117`.
+- `JACKETT_INDEXERS`: comma-separated IDs matching the active Jackett indexer config filenames. This avoids depending on Jackett’s indexer-discovery endpoint.
 
-- First-run setup is manual: users must install and configure the backend, Jackett, qBittorrent, and API keys.
-- `start.bat` assumes default Jackett and qBittorrent install paths.
-- The project does not yet provide a hosted backend, user accounts, or a production deployment flow.
-- With qBittorrent hosted on a VM, downloaded files would be stored on that VM. Downloading or streaming them to each user’s computer would need to be designed explicitly.
-- The system player is used to open completed media; PyFlix does not include its previous in-app player.
-- There is no automated test suite yet; a reliable end-to-end smoke test is a release task.
+The API keys and Jackett indexer config are stored on the VM with restricted file permissions. The VM deployment is personal and is not provisioned by the repository.
 
 ## API overview
 
-The FastAPI service is mounted under `/api`. Main routes include:
+FastAPI is mounted under `/api`:
 
 | Method | Route | Purpose |
 |---|---|---|
-| `POST` | `/api/search` | Parse a query and search for matching releases |
-| `GET` | `/api/browse` | Return browse and discovery titles |
-| `POST` | `/api/download` | Add a release to qBittorrent |
-| `GET` | `/api/status` | Read a torrent’s current status |
-| `WS` | `/api/ws/status` | Stream torrent status updates |
-| `POST` | `/api/torrent/pause` | Pause or resume a torrent |
-| `DELETE` | `/api/torrent` | Remove a torrent |
-| `GET` | `/api/torrent/file` | Resolve a completed torrent’s media file |
-| `POST` | `/api/cache/clear` | Clear metadata and search caches |
+| `GET` | `/api/health` | Backend health check |
+| `POST` | `/api/search` | Search and return completed results |
+| `POST` | `/api/search/stream` | Stream metadata, results, and progress events |
+| `GET` | `/api/browse` | Return trending, popular, or recommended titles |
+| `POST` | `/api/subtitles/fetch` | Return subtitle bytes for a completed local download |
+| `POST` | `/api/cache/clear` | Clear TMDB and Jackett caches |
+
+Download controls and local file lookup are handled by Electron’s main process against qBittorrent on the PC; they are not FastAPI routes.
 
 ## Project structure
 
 ```text
 app/                 FastAPI backend and integrations
-  api/               API routes and schemas
+  api/               Search, browse, and subtitle routes
   core/              Search query parsing
-  services/          TMDB, Jackett, qBittorrent, subtitles
-  utils/             Caching, HTTP, network helpers
+  services/          TMDB, Jackett, and subtitle integrations
+  utils/             Caching, HTTP, network helpers, and search timing
 pyflix_electron/     Electron desktop client
-docs/                Search timing and performance notes
-start.bat            Windows local service startup helper
+tests/               Search timing and optimization tests
+docs/                Search profiling notes
+start.bat            Windows local development helper
 ```

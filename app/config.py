@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     OPENSUBTITLES_API_KEY: str = ""
     JACKETT_URL: str = "http://localhost:9117"
     JACKETT_API_KEY: str
+    JACKETT_INDEXERS: str = ""
     QB_HOST: str = "http://localhost:8080"
     QB_USERNAME: str = "admin"
     QB_PASSWORD: str = "adminadmin"

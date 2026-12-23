@@ -37,15 +37,18 @@ class SearchTimingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([s["name"] for s in first.stages], ["first"])
         self.assertEqual([s["name"] for s in second.stages], ["second"])
 
-    async def test_search_early_return_is_timed(self):
+    async def test_search_does_not_query_vm_for_local_download_state(self):
         parsed = {"title": "Example", "type": "movie"}
+        async def empty_indexers(*args, **kwargs):
+            yield {"type": "finished", "completed": 0, "total": 0, "failed": 0}
+
         with patch.object(pipeline, "parse_media_query", AsyncMock(return_value=parsed)), patch.object(
-            pipeline.download_lookup, "find", AsyncMock(return_value={"name": "Example", "state": "downloading", "progress": 20})
-        ):
+            pipeline, "_resolve_metadata", AsyncMock(return_value=(True, [], None))
+        ), patch.object(pipeline, "progressive_indexer_search", empty_indexers):
             with capture_search_timing() as timing:
                 result = await routes.search_media(routes.SearchRequest(query="Example"))
-        self.assertIsNotNone(result.already_downloading)
-        self.assertEqual([s["name"] for s in timing.stages], ["query.parse", "qbittorrent.existing"])
+        self.assertIsNone(result.already_downloading)
+        self.assertFalse(any(s["name"].startswith("qbittorrent") for s in timing.stages))
 
     async def test_api_logs_timings_without_changing_response(self):
         parsed = {"title": "Example", "type": "movie"}
@@ -54,7 +57,7 @@ class SearchTimingTests(unittest.IsolatedAsyncioTestCase):
 
         with patch.dict(os.environ, {"PYFLIX_SEARCH_TIMING": "1"}), patch.object(
             pipeline, "parse_media_query", AsyncMock(return_value=parsed)
-        ), patch.object(pipeline.download_lookup, "find", AsyncMock(return_value=None)), patch.object(
+        ), patch.object(
             pipeline, "_metadata", AsyncMock(return_value=([], None))
         ), patch.object(pipeline, "progressive_indexer_search", empty_indexers):
             with self.assertLogs("uvicorn.error", level="INFO") as logs:

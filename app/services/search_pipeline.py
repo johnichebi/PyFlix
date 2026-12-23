@@ -11,7 +11,6 @@ from fastapi import HTTPException
 from app.api.schemas import ParsedQuery, SearchResponse, ShowInfo, EpisodeInfo, TorrentResult
 from app.config import settings
 from app.core.parser import parse_media_query
-from app.services.download_lookup import download_lookup
 from app.services.jackett import (
     prepare_matching_results, progressive_indexer_search, rank_and_filter_results,
 )
@@ -117,13 +116,6 @@ async def search_events(request):
         raise HTTPException(status_code=400, detail="Could not extract a title from your query")
 
     title, season, episode = parsed["title"], parsed.get("season"), parsed.get("episode")
-    with timed_stage("qbittorrent.existing"):
-        existing = await download_lookup.find(title, season, episode, wait=max(0, settings.SEARCH_DOWNLOAD_CHECK_WAIT))
-    if existing:
-        response = SearchResponse(query=ParsedQuery(**parsed), already_downloading=existing,
-                                  message=f'Already downloading: "{existing["name"]}"')
-        yield _event("complete", response)
-        return
 
     try:
         is_movie, candidates, result = await asyncio.wait_for(_resolve_metadata(parsed), timeout=6.0)

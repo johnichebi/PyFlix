@@ -7,6 +7,13 @@ class SearchRequest(BaseModel):
     sort_by: Literal["seeders", "quality"] = "seeders"
     resolution: Optional[Literal["2160p", "1080p", "720p", "480p", "360p"]] = None
 
+class SubtitleFetchRequest(BaseModel):
+    title: str
+    season: Optional[int] = None
+    episode: Optional[int] = None
+    language: str = "en"
+    tmdb_id: Optional[int] = None
+
 class DownloadRequest(BaseModel):
     magnet : Optional[str] = None
     link: Optional[str] = None

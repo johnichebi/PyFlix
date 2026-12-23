@@ -51,6 +51,14 @@ async def _fetch_search_response(query, category, indexer_id=None, *, timeout=30
 
 async def configured_indexers() -> list[dict]:
     """List configured indexers using Jackett's documented Torznab metadata feed."""
+    if settings.JACKETT_INDEXERS.strip():
+        indexer_ids = [
+            value.strip() for value in settings.JACKETT_INDEXERS.split(",")
+            if re.fullmatch(r"[A-Za-z0-9._-]+", value.strip())
+        ]
+        if indexer_ids:
+            return [{"id": indexer_id, "name": indexer_id} for indexer_id in indexer_ids]
+
     response = await get_with_retry(
         f"{JACKETT_SEARCH_URL}/torznab/api",
         params={'apikey': settings.JACKETT_API_KEY, 't': 'indexers', 'configured': 'true'},
@@ -60,10 +68,13 @@ async def configured_indexers() -> list[dict]:
     )
     response.raise_for_status()
     root = ET.fromstring(response.content)
-    return [
+    indexers = [
         {"id": item.attrib['id'], "name": item.findtext('title') or item.attrib['id']}
         for item in root.iter('indexer') if item.attrib.get('id')
     ]
+    if root.tag.lower().endswith("error") or not indexers:
+        raise RuntimeError("Jackett could not provide its configured indexer list")
+    return indexers
 
 
 async def fetch_indexer_results(query: str, category: str, indexer_id: str, *, timeout=20.0) -> list[dict]:

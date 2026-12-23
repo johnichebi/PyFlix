@@ -44,6 +44,27 @@ async def get_download_link(file_id: int) -> str | None:
             print(f"[subtitles] download-link request failed: {response.status_code} — {response.text[:300]}")
             return None
         return response.json().get("link")
+
+
+async def fetch_best_subtitle_content(
+    title: str, season: int = None, episode: int = None, language: str = "en", imdb_id: int = None
+) -> bytes | None:
+    """Return the best matching subtitle bytes without assuming a local file system."""
+    if not settings.OPENSUBTITLES_API_KEY:
+        return None
+    results = await search_subtitles(title, season=season, episode=episode, language=language, imdb_id=imdb_id)
+    if not results:
+        return None
+    best = max(results, key=lambda r: r.get("attributes", {}).get("download_count", 0))
+    files = best.get("attributes", {}).get("files", [])
+    if not files:
+        return None
+    link = await get_download_link(files[0]["file_id"])
+    if not link:
+        return None
+    async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+        response = await client.get(link)
+        return response.content if response.status_code == 200 else None
  
  
 async def download_subtitle_file(link: str, dest_path: str) -> bool:

@@ -1,32 +1,28 @@
-import asyncio
 import json
 import logging
 from typing import Literal, Optional
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import Response, StreamingResponse
 from app.utils.search_timing import profile_search, profile_search_stream
 from app.services.search_pipeline import collect_search, search_events
-from app.services.download_lookup import download_lookup
 from app.api.schemas import (
     SearchRequest, SearchResponse,
-    DownloadRequest, DownloadResponse,
-    TorrentStatus,
-    ShowInfo, BrowseResponse
+    ShowInfo, BrowseResponse, SubtitleFetchRequest
 )
-from app.services.subtitles import watch_and_fetch_subtitles
+from app.services.subtitles import fetch_best_subtitle_content
 from app.services.tmdb import (
     clear_caches as clear_tmdb_cache,
     get_trending, get_popular, get_recommendations
 )
 from app.services.jackett import clear_cache as clear_jackett_cache
-from app.services.qbittorrent import (
-    get_torrent_by_name, get_torrent_hash_from_magnet, QBittorrentUnavailable,
-    get_torrent_status, add_torrent_simple, get_torrent_main_file, remove_torrent,
-    set_torrent_paused
-)
 
 
 router = APIRouter()
+
+
+@router.get("/health")
+async def health_check():
+    return {"ok": True}
 
 
 @router.post("/search", response_model=SearchResponse)
@@ -82,144 +78,6 @@ async def browse_media(
     ]
     return BrowseResponse(category = category, media_type = media_type, items= items)
 
-@router.post("/download", response_model=DownloadResponse)
-async def download_torrent(request: DownloadRequest):
-    if not request.magnet and not request.link:
-        raise HTTPException(status_code=400, detail="Either magnet or link must be provided")
-
-    # candidates = [
-    #     {"magnet": request.magnet, "link": request.link, "title": request.title, "size_gb": request.size_gb}
-    # ] + request.fallback_candidates
-    candidates = {"magnet": request.magnet, "link": request.link, "title": request.title, "size_gb": request.size_gb}
-
-    try:
-        # result = add_torrent_with_fallback(candidates, save_path=request.save_path)
-        result = await asyncio.to_thread(
-            add_torrent_simple,
-            candidates,
-            save_path=request.save_path,
-            sequential_download=request.sequential_download,
-            seed_after_completion=request.seed_after_completion,
-        )
-    except QBittorrentUnavailable as e:
-        raise HTTPException(status_code=503, detail=str(e))
-
-    if not result["success"]:
-        raise HTTPException(status_code=500, detail=result["message"])
-
-    download_lookup.invalidate()
-
-    torrent_hash = result.get("torrent_hash")
-    if not torrent_hash and request.magnet:
-        torrent_hash = get_torrent_hash_from_magnet(request.magnet)
-
-    if request.fetch_subtitles and torrent_hash:
-        asyncio.create_task(
-            watch_and_fetch_subtitles(
-                torrent_hash=torrent_hash,
-                title=request.title,
-                season=request.season,
-                episode=request.episode,
-                language=request.subtitle_language,
-                tmdb_id=request.tmdb_id
-            )
-        )
-
-    return DownloadResponse(
-        success=True,
-        message=result["message"],
-        torrent_hash=torrent_hash,
-        used_source=result["used_source"]
-    )
-
-
-@router.get("/status", response_model=TorrentStatus)
-async def get_status(torrent_hash: str = None, title: str = None):
-    if not torrent_hash and not title:
-        raise HTTPException(status_code=400, detail="Provide either hash or title")
-
-    status = None
-    try:
-        if title:
-            status = await asyncio.to_thread(get_torrent_by_name, title)
-
-        if not status and torrent_hash:
-           status = await asyncio.to_thread(get_torrent_status, torrent_hash)
-    except QBittorrentUnavailable as e:
-        raise HTTPException(status_code=503, detail=str(e))
-
-    if not status:
-        raise HTTPException(status_code=404, detail="Torrent not found")
-
-    return TorrentStatus(**status)
-
-
-@router.post("/torrent/pause")
-async def set_torrent_pause(torrent_hash: str, paused: bool):
-    if not torrent_hash:
-        raise HTTPException(status_code=400, detail="Torrent hash is required")
-    try:
-        await asyncio.to_thread(set_torrent_paused, torrent_hash, paused)
-    except QBittorrentUnavailable as e:
-        raise HTTPException(status_code=503, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Could not update torrent state: {e}")
-    download_lookup.invalidate()
-    return {"success": True, "paused": paused}
-
-_TERMINAL_STATES = {"stalledUP", "uploading", "pausedUP", "queuedUP", "forcedUP"}
-
-@router.websocket("/ws/status")
-async def websocket_torrent_status(websocket: WebSocket, torrent_hash: str= None, title: str = None):
-    await websocket.accept()
-
-    if not torrent_hash and not title:
-        await websocket.send_json({"error": "Provide either torrent_hash or title as a query param"})
-        await websocket.close()
-        return
-
-    try:
-        while True:
-            try:
-                status = await asyncio.to_thread(get_torrent_by_name, title) if title else await asyncio.to_thread(get_torrent_status, torrent_hash)
-            except QBittorrentUnavailable as e:
-                await websocket.send_json({"error": str(e)})
-                await asyncio.sleep(3)
-                continue
-
-            if not status:
-                await websocket.send_json({"error": "Torrent not found"})
-                break
-            await websocket.send_json(status)
-
-            if status["state"] in _TERMINAL_STATES and status["progress"] >= 100:
-                break
-            
-            await asyncio.sleep(1)
-    except WebSocketDisconnect:
-        pass
-    except (ConnectionError, OSError) as e:
-        print(f"[ws/status] connection for torrent_hash={torrent_hash} dropped: {e}")
-
-@router.delete("/torrent")
-async def delete_torrent(torrent_hash: str, delete_files: bool = False):
-    """
-    Remove a torrent from qBittorrent — wired to Downloads' delete button.
-    delete_files defaults to False: if a download already finished, the
-    person almost certainly wants to keep the actual video and just tidy
-    up the list, not lose the file. Passing delete_files=true opts into
-    the more destructive behavior explicitly.
-    """
-    try:
-        await asyncio.to_thread(remove_torrent, torrent_hash, delete_files=delete_files)
-    except QBittorrentUnavailable as e:
-        raise HTTPException(status_code=503, detail=str(e))
-
-    download_lookup.invalidate()
- 
-    return {"success": True, "message": "Torrent removed"}
-
-
 @router.post("/cache/clear")
 async def clear_caches_endpoint():
 
@@ -232,13 +90,26 @@ async def clear_caches_endpoint():
     return {"success": True, "message": "Caches cleared"}
 
 
-
-@router.get("/torrent/file")
-async def get_torrent_file(torrent_hash:str):
+@router.post("/subtitles/fetch")
+async def fetch_subtitle_for_local_download(request: SubtitleFetchRequest):
+    if not request.title.strip():
+        raise HTTPException(status_code=400, detail="Title is required")
+    imdb_id = None
+    if request.tmdb_id:
+        from app.services.tmdb import get_external_ids
+        ids = await get_external_ids(request.tmdb_id)
+        imdb_id = ids.get("imdb_id") if ids else None
     try:
-        file_info = await asyncio.to_thread(get_torrent_main_file, torrent_hash)
-    except QBittorrentUnavailable as e:
-        raise HTTPException(status_code=503, detail=str(e))
-    if not file_info:
-        raise HTTPException(status_code=404, detail="Torrent or its files couldn't be found")
-    return {"path":file_info["full_path"]}
+        content = await fetch_best_subtitle_content(
+            title=request.title,
+            season=request.season,
+            episode=request.episode,
+            language=request.language,
+            imdb_id=imdb_id,
+        )
+    except Exception as exc:
+        logging.getLogger("uvicorn.error").warning("Subtitle fetch failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Subtitle service request failed") from exc
+    if content is None:
+        raise HTTPException(status_code=404, detail="No matching subtitle was available")
+    return Response(content=content, media_type="application/x-subrip")

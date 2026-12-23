@@ -10,7 +10,7 @@ const DEFAULT_SETTINGS = {
   autoDownloadSubtitles: false,     // real — drives fetch_subtitles on /download
   subtitleLanguage: 'en'            // real — drives subtitle_language on /download
 };
-const API_BASE = 'http://127.0.0.1:8000/api';
+const API_BASE = 'http://127.0.0.1:18000/api';
 
 const Settings = {
   _data: null,
@@ -32,7 +32,6 @@ const Settings = {
 };
 
 function apiBase() { return API_BASE; }
-function wsBase() { return apiBase().replace(/^http/, 'ws'); }
 
 // Electron's renderer supports the standard Web Notification API directly.
 function notify(title, body) {
@@ -80,6 +79,32 @@ function wireSettingsForm() {
   document.getElementById('resetDownloadFolderBtn').addEventListener('click', () => {
     Settings.set('downloadPath', '');
     document.getElementById('downloadPath').value = '';
+  });
+
+  const qbHost = document.getElementById('qbHost');
+  const qbUsername = document.getElementById('qbUsername');
+  const qbPassword = document.getElementById('qbPassword');
+  const qbStatus = document.getElementById('qbConnectionStatus');
+  window.pyflixNative.getQbSettings().then(config => {
+    qbHost.value = config.qbHost;
+    qbUsername.value = config.qbUsername;
+    if (config.qbHasPassword) {
+      qbStatus.textContent = 'Credentials are stored securely. Checking qBittorrent…';
+      window.pyflixNative.saveQbSettings({ host: qbHost.value, username: qbUsername.value, password: '' })
+        .then(() => { qbStatus.textContent = 'Connected to local qBittorrent.'; })
+        .catch(error => { qbStatus.textContent = error.message; });
+    } else qbStatus.textContent = 'Enter your qBittorrent Web UI credentials.';
+  }).catch(error => { qbStatus.textContent = error.message; });
+  document.getElementById('saveQbSettingsBtn').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    qbStatus.textContent = 'Testing local qBittorrent…';
+    try {
+      await window.pyflixNative.saveQbSettings({ host: qbHost.value, username: qbUsername.value, password: qbPassword.value });
+      qbPassword.value = '';
+      qbStatus.textContent = 'Connected. Credentials are stored securely on this PC.';
+    } catch (error) { qbStatus.textContent = error.message; }
+    finally { button.disabled = false; }
   });
 
   document.getElementById('clearCacheBtn').addEventListener('click', async () => {
@@ -550,23 +575,20 @@ async function downloadResult(result, buttonEl) {
   };
 
   try {
-    const res = await fetch(`${apiBase()}/download`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-    const data = await res.json().catch(() => ({}));
-
-    if (!res.ok) {
-      showAppAlert(data.detail || `Download failed (${res.status})`, 'Download failed');
-      return;
-    }
+    const data = await window.pyflixNative.addTorrent(body);
 
     buttonEl.textContent = 'Downloading…';
-    if (data.torrent_hash) trackDownload(data.torrent_hash, result.title, show.poster_url);
+    if (data.torrent_hash) trackDownload(data.torrent_hash, result.title, show.poster_url, {
+      enabled: body.fetch_subtitles,
+      title: show.title || result.title,
+      language: body.subtitle_language,
+      season: body.season,
+      episode: body.episode,
+      tmdb_id: body.tmdb_id
+    });
     goToView('downloads');
-  } catch {
-    showAppAlert(`Couldn't reach the backend at ${apiBase()}`, 'Backend unavailable');
+  } catch (error) {
+    showAppAlert(error.message || 'Could not connect to local qBittorrent.', 'Download failed');
   } finally {
     buttonEl.disabled = false;
     buttonEl.innerHTML = originalMarkup;
@@ -682,10 +704,7 @@ async function downloadSavedItem(item, buttonEl) {
   buttonEl.disabled = true;
   buttonEl.textContent = 'Starting…';
   try {
-    const res = await fetch(`${apiBase()}/download`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    const data = await window.pyflixNative.addTorrent({
         magnet: item.magnet, link: item.link, title: item.sourceTitle || item.title,
         save_path: Settings.get('downloadPath') || null, size_gb: item.size_gb || null, fallback_candidates: [],
         season: item.season, episode: item.episode, tmdb_id: item.tmdbId,
@@ -693,14 +712,18 @@ async function downloadSavedItem(item, buttonEl) {
         subtitle_language: Settings.get('subtitleLanguage'),
         sequential_download: Settings.get('sequentialDownloading'),
         seed_after_completion: Settings.get('seedAfterCompletion')
-      })
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) { showAppAlert(data.detail || `Download failed (${res.status})`, 'Download failed'); return; }
-    if (data.torrent_hash) trackDownload(data.torrent_hash, item.title, item.poster_url);
+    if (data.torrent_hash) trackDownload(data.torrent_hash, item.title, item.poster_url, {
+      enabled: Settings.get('autoDownloadSubtitles'),
+      title: item.title,
+      language: Settings.get('subtitleLanguage'),
+      season: item.season || null,
+      episode: item.episode || null,
+      tmdb_id: item.tmdbId || null
+    });
     goToView('downloads');
-  } catch {
-    showAppAlert(`Couldn't reach the backend at ${apiBase()}`, 'Backend unavailable');
+  } catch (error) {
+    showAppAlert(error.message || 'Could not connect to local qBittorrent.', 'Download failed');
   } finally {
     buttonEl.disabled = false;
     buttonEl.innerHTML = originalMarkup;
@@ -708,7 +731,7 @@ async function downloadSavedItem(item, buttonEl) {
 }
 
 // ══════════════════════════════════════════════════════════════════════
-// DOWNLOADS (live progress via WebSocket)
+// DOWNLOADS (local qBittorrent polling)
 // ══════════════════════════════════════════════════════════════════════
 const Downloads = {
   _items: [], // { hash, title, poster_url }
@@ -717,28 +740,34 @@ const Downloads = {
     catch { this._items = []; }
     return this._items;
   },
-  add(hash, title, poster_url = null) {
+  add(hash, title, poster_url = null, subtitle = null) {
     const existing = this._items.find(i => i.hash === hash);
     if (existing) {
+      let changed = false;
       if (poster_url && !existing.poster_url) {
         existing.poster_url = poster_url;
-        localStorage.setItem('pyflix.downloads', JSON.stringify(this._items));
+        changed = true;
       }
+      if (subtitle?.enabled && (!existing.subtitle || !existing.subtitle.enabled)) {
+        existing.subtitle = subtitle;
+        changed = true;
+      }
+      if (changed) localStorage.setItem('pyflix.downloads', JSON.stringify(this._items));
       return;
     }
-    this._items.unshift({ hash, title, poster_url });
+    this._items.unshift({ hash, title, poster_url, subtitle: subtitle?.enabled ? subtitle : null });
     localStorage.setItem('pyflix.downloads', JSON.stringify(this._items));
     updateBadges();
   }
 };
 
-const activeSockets = new Map();
+const activePolls = new Map();
 const downloadStatuses = new Map();
 
 const completedHashes = new Set();
 
-function trackDownload(hash, title, poster_url = null) {
-  Downloads.add(hash, title, poster_url);
+function trackDownload(hash, title, poster_url = null, subtitle = null) {
+  Downloads.add(hash, title, poster_url, subtitle);
   renderDownloadsList();
 }
 
@@ -746,21 +775,14 @@ async function deleteDownload(hash) {
   if (!await showAppConfirm('Remove this from your downloads list? The file itself will be kept.', 'Remove download', 'Remove')) return;
  
   try {
-    const res = await fetch(`${apiBase()}/torrent?torrent_hash=${encodeURIComponent(hash)}&delete_files=false`, {
-      method: 'DELETE'
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      showAppAlert(err.detail || `Couldn't remove it (${res.status})`, 'Could not remove download');
-      return;
-    }
-  } catch {
-    showAppAlert(`Couldn't reach the backend at ${apiBase()}`, 'Backend unavailable');
+    await window.pyflixNative.removeTorrent(hash, false);
+  } catch (error) {
+    showAppAlert(error.message || 'Could not connect to local qBittorrent.', 'Could not remove download');
     return;
   }
  
-  const ws = activeSockets.get(hash);
-  if (ws) { ws.close(); activeSockets.delete(hash); }
+  const poll = activePolls.get(hash);
+  if (poll) { clearInterval(poll); activePolls.delete(hash); }
   downloadStatuses.delete(hash);
   completedHashes.delete(hash);
  
@@ -826,7 +848,7 @@ function renderDownloadsList() {
     remove.addEventListener('click', () => deleteDownload(hash));
     list.appendChild(card);
     if (downloadStatuses.has(hash)) updateDownloadCard(card, downloadStatuses.get(hash));
-    if (!activeSockets.has(hash) && !(downloadStatuses.get(hash)?.progress >= 100)) openSocketFor(hash);
+    if (!activePolls.has(hash)) startDownloadPolling(hash);
   });
 }
 
@@ -860,9 +882,7 @@ async function setDownloadPaused(hash, paused, button) {
   button.disabled = true;
   button.setAttribute('aria-busy', 'true');
   try {
-    const res = await fetch(`${apiBase()}/torrent/pause?torrent_hash=${encodeURIComponent(hash)}&paused=${paused}`, { method: 'POST' });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.detail || `Download control failed (${res.status})`);
+    await window.pyflixNative.setTorrentPaused(hash, paused);
 
     const current = downloadStatuses.get(hash);
     if (current && !current.error) {
@@ -875,7 +895,7 @@ async function setDownloadPaused(hash, paused, button) {
       button.innerHTML = `${paused ? LIBRARY_ICONS.play : LIBRARY_ICONS.pause} ${paused ? 'Resume' : 'Pause'}`;
     }
   } catch (err) {
-    showAppAlert(err.message || `Couldn't reach the backend at ${apiBase()}`, 'Download control failed');
+    showAppAlert(err.message || 'Could not connect to local qBittorrent.', 'Download control failed');
   } finally {
     button.disabled = false;
     button.removeAttribute('aria-busy');
@@ -927,44 +947,87 @@ function updateDownloadCard(card, status) {
   card.querySelector('.btn-play').classList.toggle('hidden', progress < 100);
 }
 
-function openSocketFor(hash) {
-  if (activeSockets.has(hash)) return;
-  const ws = new WebSocket(`${wsBase()}/ws/status?torrent_hash=${encodeURIComponent(hash)}`);
-  activeSockets.set(hash, ws);
+function startDownloadPolling(hash) {
+  if (activePolls.has(hash)) return;
+  let polling = false;
+  const poll = async () => {
+    if (polling) return;
+    polling = true;
+    try {
+      const status = await window.pyflixNative.getTorrentStatus(hash);
+      if (!status) throw new Error('Torrent not found in local qBittorrent.');
+      downloadStatuses.set(hash, status);
+      const card = document.getElementById(`dl-${hash}`);
+      if (card) updateDownloadCard(card, status);
+      if (status.progress >= 100) {
+        if (!completedHashes.has(hash)) {
+          notify('Download complete', card?.querySelector('.d-title')?.textContent || 'Your download has finished');
+          completedHashes.add(hash);
+        }
+        const item = Downloads._items.find(download => download.hash === hash);
+        if (item?.subtitle?.enabled && !['saved', 'unavailable'].includes(item.subtitle.status)) {
+          await fetchSubtitleForDownload(item);
+        }
+        clearInterval(activePolls.get(hash));
+        activePolls.delete(hash);
+      }
+    } catch (error) {
+      const status = { error: error.message || 'Local qBittorrent connection lost' };
+      downloadStatuses.set(hash, status);
+      const card = document.getElementById(`dl-${hash}`);
+      if (card) updateDownloadCard(card, status);
+    } finally { polling = false; }
+  };
+  const timer = setInterval(poll, 1000);
+  activePolls.set(hash, timer);
+  poll();
+}
 
-  ws.onmessage = event => {
-    const status = JSON.parse(event.data);
-    downloadStatuses.set(hash, status);
-    const card = document.getElementById(`dl-${hash}`);
-    if (card) updateDownloadCard(card, status);
-    if (!status.error && status.progress >= 100 && !completedHashes.has(hash)) {
-      notify('Download complete', card?.querySelector('.d-title')?.textContent || 'Your download has finished');
-      completedHashes.add(hash);
+async function fetchSubtitleForDownload(item) {
+  if (!item?.subtitle?.enabled || item.subtitle.status === 'fetching') return;
+  item.subtitle.status = 'fetching';
+  localStorage.setItem('pyflix.downloads', JSON.stringify(Downloads._items));
+  try {
+    const response = await fetch(`${apiBase()}/subtitles/fetch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: item.subtitle.title || item.title,
+        season: item.subtitle.season || null,
+        episode: item.subtitle.episode || null,
+        language: item.subtitle.language || 'en',
+        tmdb_id: item.subtitle.tmdb_id || null
+      }),
+      signal: AbortSignal.timeout(45000)
+    });
+    if (response.status === 404) {
+      item.subtitle.status = 'unavailable';
+      return;
     }
-  };
-  ws.onerror = () => {
-    const status = { error: 'Connection lost' };
-    downloadStatuses.set(hash, status);
-    const card = document.getElementById(`dl-${hash}`);
-    if (card) updateDownloadCard(card, status);
-  };
-  ws.onclose = () => {
-    if (activeSockets.get(hash) === ws) activeSockets.delete(hash);
-  };
+    if (!response.ok) throw new Error(`Subtitle request returned ${response.status}.`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const savedPath = await window.pyflixNative.saveSubtitle(item.hash, item.subtitle.language || 'en', bytes);
+    item.subtitle.status = 'saved';
+    notify('Subtitle saved', savedPath.split(/[\\/]/).pop());
+  } catch (error) {
+    item.subtitle.status = 'failed';
+    console.warn('[subtitles] Could not save the automatic subtitle:', error.message);
+  } finally {
+    localStorage.setItem('pyflix.downloads', JSON.stringify(Downloads._items));
+  }
 }
 
 async function playTorrent(hash, title) {
   let filePath;
   try {
-    const res = await fetch(`${apiBase()}/torrent/file?torrent_hash=${encodeURIComponent(hash)}`);
-    if (!res.ok) {
+    filePath = await window.pyflixNative.getTorrentFilePath(hash);
+    if (!filePath) {
       showAppAlert(`Could not locate the downloaded file for ${title}.`, 'File not found');
       return;
     }
-    ({ path: filePath } = await res.json());
   } catch (err) {
-    console.error('[playTorrent] backend file lookup failed:', err);
-    showAppAlert(`Couldn't reach the backend at ${apiBase()}`, 'Backend unavailable');
+    console.error('[playTorrent] local file lookup failed:', err);
+    showAppAlert(err.message || 'Could not connect to local qBittorrent.', 'Download unavailable');
     return;
   }
 

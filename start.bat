@@ -11,6 +11,8 @@ timeout /t 2 /nobreak >nul
 
 echo Starting backend...
 cd /d "%~dp0"
+set "APP_HOST=127.0.0.1"
+set "APP_PORT=18000"
 python -m app.main
 
 pause

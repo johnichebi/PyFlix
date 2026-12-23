@@ -130,6 +130,20 @@
       </div>
 
       <div class="settings-section">
+        <h2>Connections</h2>
+        <div class="connection-card">
+          <div class="connection-heading"><strong>Local qBittorrent</strong><p>Torrent downloads stay on this PC.</p></div>
+          <div class="connection-fields">
+            <label>Web UI address<input id="qbHost" type="url" value="http://127.0.0.1:8080" autocomplete="off" /></label>
+            <label>Username<input id="qbUsername" type="text" autocomplete="username" /></label>
+            <label>Password<input id="qbPassword" type="password" autocomplete="current-password" placeholder="Saved securely on this PC" /></label>
+            <button class="btn-primary connection-action" id="saveQbSettingsBtn" type="button">Test & save</button>
+          </div>
+          <p class="connection-status" id="qbConnectionStatus" role="status">Checking local qBittorrent…</p>
+        </div>
+      </div>
+
+      <div class="settings-section">
         <h2>Downloads</h2>
         <div class="setting-row">
           <div><strong>Sequential downloading</strong><p>Download files in order.</p></div>
@@ -140,7 +154,7 @@
           <label class="switch"><input type="checkbox" data-setting="seedAfterCompletion"><span></span></label>
         </div>
         <div class="setting-row setting-row-folder">
-          <div><strong>Download folder</strong><p>Choose a folder accessible to qBittorrent</p></div>
+          <div><strong>Download folder</strong><p>Choose where qBittorrent saves files on this PC</p></div>
           <div class="download-folder-control">
             <input id="downloadPath" type="text" readonly placeholder="Use qBittorrent default" aria-label="Download folder path" />
             <button class="btn-outline" id="chooseDownloadFolderBtn" type="button">Choose folder</button>
@@ -156,7 +170,7 @@
       <div class="settings-section">
         <h2>Subtitles</h2>
         <div class="setting-row">
-          <div><strong>Auto-download subtitles</strong><p>Fetch matching subtitles as soon as download begins</p></div>
+          <div><strong>Auto-download subtitles</strong><p>Save a matching subtitle beside the completed video</p></div>
           <label class="switch"><input type="checkbox" data-setting="autoDownloadSubtitles"><span></span></label>
         </div>
         <div class="setting-row">
