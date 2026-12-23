@@ -35,11 +35,11 @@ The client and backend currently run on the same computer. Jackett and qBittorre
 
 ## Local setup on Windows
 
-### 1. Configure qBittorrent and Jackett
+### 1. Install the local services
 
-Enable qBittorrent’s Web UI in **Tools → Options → Web UI**. Configure Jackett with the indexers you want to search and note its API key.
+Install Jackett and qBittorrent. Jackett still needs the indexers you want to search. PyFlix creates a dedicated qBittorrent profile and imports Jackett’s API key automatically when it starts; you do not need to enter either service’s credentials in Settings.
 
-The supplied `start.bat` currently starts Jackett and qBittorrent from fixed Windows install paths. If your installation paths differ, edit the script or start those services yourself.
+The supplied `start.bat` starts services from their standard Windows install paths, then provisions PyFlix’s local service connections. If your installation paths differ, edit the script or start those services yourself.
 
 ### 2. Configure and run the backend
 
@@ -64,7 +64,7 @@ OPENSUBTITLES_API_KEY=your_opensubtitles_key
 
 `OPENSUBTITLES_API_KEY` can be left blank if you do not want automatic subtitles. Keep `.env` private and do not commit it.
 
-To start the local services and backend, run `start.bat` from the repository. It starts Jackett, qBittorrent, and the FastAPI backend. You can also start the backend separately:
+To start the local services and backend, run `start.bat` from the repository. It starts Jackett and qBittorrent, automatically provisions credentials, and then starts the FastAPI backend. You can also start the backend separately:
 
 ```powershell
 python -m app.main
@@ -88,7 +88,7 @@ From `pyflix_electron`, `npm run build` runs electron-builder for Windows. This 
 
 ## Current limitations and next steps
 
-- First-run setup is manual: users must install and configure the backend, Jackett, qBittorrent, and API keys.
+- First-run setup still requires installing the backend, Jackett, and qBittorrent, and configuring Groq and TMDB API keys.
 - `start.bat` assumes default Jackett and qBittorrent install paths.
 - The project does not yet provide a hosted backend, user accounts, or a production deployment flow.
 - With qBittorrent hosted on a VM, downloaded files would be stored on that VM. Downloading or streaming them to each user’s computer would need to be designed explicitly.

@@ -1,5 +1,24 @@
 const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { spawn } = require('child_process');
 const path = require('path');
+
+const hasSingleInstance = app.requestSingleInstanceLock();
+if (!hasSingleInstance) app.quit();
+
+function startLocalServices() {
+  const scriptPath = app.isPackaged
+    ? path.join(process.resourcesPath, 'start.bat')
+    : path.join(__dirname, '..', 'start.bat');
+  if (process.platform !== 'win32' || !require('fs').existsSync(scriptPath)) return;
+
+  const child = spawn('cmd.exe', ['/d', '/s', '/c', `"${scriptPath}"`], {
+    cwd: path.dirname(scriptPath),
+    windowsHide: true,
+    detached: true,
+    stdio: 'ignore'
+  });
+  child.unref();
+}
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -20,6 +39,8 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  if (!hasSingleInstance) return;
+  startLocalServices();
   createWindow();
   ipcMain.handle('open-file', async (event, filePath) => {
     const result = await shell.openPath(filePath);
@@ -29,7 +50,7 @@ app.whenReady().then(() => {
     return true;
   });
   ipcMain.handle('open-support-page', async () => {
-    await shell.openExternal('https://github.com/johnichebi/PyFlix/issues');
+    await shell.openExternal('https://pyflix-site.vercel.app/support');
     return true;
   });
   ipcMain.handle('choose-download-folder', async (event, currentPath) => {

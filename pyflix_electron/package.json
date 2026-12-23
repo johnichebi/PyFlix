@@ -1,13 +1,14 @@
 {
   "name": "PyFlix",
-  "version": "1.0.0",
-  "description": "PyFlix prototype",
-  "author": "Codex",
+  "version": "1.1.0-beta.1",
+  "description": "PyFlix desktop media discovery and downloads",
+  "author": "PyFlix",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "dev": "nodemon --exec electron .",
-    "build": "electron-builder --win"
+    "build:backend": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/build_backend.ps1",
+    "build": "npm run build:backend && electron-builder --win nsis"
   },
   "devDependencies": {
     "electron": "^31.0.0",
@@ -19,6 +20,7 @@
   "build": {
     "appId": "com.pyflix.app",
     "productName": "PyFlix",
+    "artifactName": "PyFlix-Setup-${version}.${ext}",
     "directories": {
       "output": "dist"
     },
@@ -27,13 +29,27 @@
       "!node_modules/electron-builder${/*}",
       "!dist${/*}"
     ],
+    "extraResources": [
+      {
+        "from": "../start.bat",
+        "to": "start.bat"
+      },
+      {
+        "from": "../backend-build/dist/pyflix-backend",
+        "to": "backend"
+      }
+    ],
     "win": {
       "target": "nsis",
-      "icon": "icons/pyflix-logo.png"
+      "icon": "icons/pyflix.ico"
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "icons/pyflix.ico",
+      "uninstallerIcon": "icons/pyflix.ico",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/installerSidebar.bmp"
     }
   }
 }

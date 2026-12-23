@@ -2,7 +2,6 @@ import asyncio
 import json
 import logging
 from typing import Literal, Optional
-from pydantic import BaseModel
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
 from app.utils.search_timing import profile_search, profile_search_stream
@@ -20,7 +19,7 @@ from app.services.tmdb import (
     get_trending, get_popular, get_recommendations
 )
 from app.services.jackett import clear_cache as clear_jackett_cache, configured_indexers
-from app.config import settings, save_user_connections
+from app.config import settings
 from app.services.qbittorrent import (
     get_torrent_by_name, get_torrent_hash_from_magnet, QBittorrentUnavailable,
     get_torrent_status, add_torrent_simple, get_torrent_main_file, remove_torrent,
@@ -29,14 +28,6 @@ from app.services.qbittorrent import (
 
 
 router = APIRouter()
-
-
-class ConnectionSettingsUpdate(BaseModel):
-    jackett_url: str = "http://localhost:9117"
-    jackett_api_key: Optional[str] = None
-    qb_host: str = "http://localhost:8080"
-    qb_username: str = "admin"
-    qb_password: Optional[str] = None
 
 
 @router.get("/settings/connections")
@@ -48,31 +39,6 @@ async def get_connection_settings():
         "qb_username": settings.QB_USERNAME,
         "qb_password_configured": bool(settings.QB_PASSWORD),
     }
-
-
-@router.put("/settings/connections")
-async def update_connection_settings(request: ConnectionSettingsUpdate):
-    values = {
-        "JACKETT_URL": request.jackett_url.strip().rstrip("/"),
-        "JACKETT_API_KEY": (request.jackett_api_key or "").strip() or settings.JACKETT_API_KEY,
-        "QB_HOST": request.qb_host.strip().rstrip("/"),
-        "QB_USERNAME": request.qb_username.strip(),
-        "QB_PASSWORD": (request.qb_password or "") or settings.QB_PASSWORD,
-    }
-    for name in ("JACKETT_URL", "QB_HOST"):
-        if not values[name].startswith(("http://", "https://")):
-            raise HTTPException(status_code=422, detail=f"{name} must start with http:// or https://")
-    if not values["JACKETT_API_KEY"]:
-        raise HTTPException(status_code=422, detail="Enter the Jackett API key")
-    if not values["QB_USERNAME"] or not values["QB_PASSWORD"]:
-        raise HTTPException(status_code=422, detail="Enter the qBittorrent Web UI username and password")
-
-    for name, value in values.items():
-        setattr(settings, name, value)
-    save_user_connections(values)
-    clear_jackett_cache()
-    download_lookup.invalidate()
-    return await get_connection_settings()
 
 
 @router.post("/settings/connections/test")

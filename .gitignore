@@ -2,6 +2,7 @@
 /profiles/
 __pycache__/
 *.py[cod]
+/backend-build/
 
 # Electron dependencies and build output
 /pyflix_electron/node_modules/

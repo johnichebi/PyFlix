@@ -45,13 +45,13 @@ function friendlyErrorMessage(error, { operation = 'complete this action', statu
     return 'qBittorrent is running but cannot reach peers online. Check the PC’s internet connection, then retry the download.';
   }
   if (message.includes('jackett')) {
-    return 'PyFlix could not connect to Jackett. Check that Jackett is running, then verify its address and API key in Settings → Services.';
+    return 'PyFlix could not connect to Jackett. Restart PyFlix and run Test connections again. If it still fails, use Guide → Contact support.';
   }
   if (message.includes('indexer') && (message.includes('unavailable') || message.includes('timed out'))) {
     return 'Jackett is reachable, but one or more indexers did not respond. Check your internet connection and the indexers in Jackett.';
   }
   if (message.includes('qbittorrent') || message.includes('qbit')) {
-    return 'PyFlix could not connect to qBittorrent. Check that its Web UI is enabled and verify the address and login in Settings → Services.';
+    return 'PyFlix could not connect to qBittorrent. Restart PyFlix and run Test connections again. If it still fails, use Guide → Contact support.';
   }
   if (message.includes('internet') || message.includes('metadata lookup') || message.includes('tmdb') || message.includes('network')) {
     return 'PyFlix could not reach an online service. Check your internet connection and try again.';
@@ -118,50 +118,17 @@ async function loadConnectionSettings() {
     if (!response.ok) throw new Error('Could not load connection settings.');
     const data = await response.json();
     document.getElementById('jackettUrl').value = data.jackett_url || 'http://localhost:9117';
-    document.getElementById('jackettApiKey').placeholder = data.jackett_api_key_configured ? 'Saved' : 'Enter Jackett API key';
+    document.getElementById('jackettApiKey').placeholder = data.jackett_api_key_configured ? 'Managed automatically' : 'Waiting for Jackett setup';
     document.getElementById('qbHost').value = data.qb_host || 'http://localhost:8080';
     document.getElementById('qbUsername').value = data.qb_username || '';
-    document.getElementById('qbPassword').placeholder = data.qb_password_configured ? 'Saved' : 'Enter Web UI password';
+    document.getElementById('qbPassword').placeholder = data.qb_password_configured ? 'Managed automatically' : 'Waiting for qBittorrent setup';
   } catch (error) {
     setConnectionsStatus('Backend unavailable. Start PyFlix services, then reload Settings.', 'error');
   }
 }
 
 function wireConnectionSettings() {
-  const saveButton = document.getElementById('saveConnectionsBtn');
   const testButton = document.getElementById('testConnectionsBtn');
-  saveButton.addEventListener('click', async () => {
-    saveButton.disabled = true;
-    setConnectionsStatus('Saving…');
-    try {
-      const response = await fetch(`${apiBase()}/settings/connections`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          jackett_url: document.getElementById('jackettUrl').value.trim(),
-          jackett_api_key: document.getElementById('jackettApiKey').value,
-          qb_host: document.getElementById('qbHost').value.trim(),
-          qb_username: document.getElementById('qbUsername').value.trim(),
-          qb_password: document.getElementById('qbPassword').value
-        })
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        const error = new Error(data.detail || 'Could not save connection settings.');
-        error.status = response.status;
-        throw error;
-      }
-      document.getElementById('jackettApiKey').value = '';
-      document.getElementById('qbPassword').value = '';
-      document.getElementById('jackettApiKey').placeholder = 'Saved — enter a new key to replace it';
-      document.getElementById('qbPassword').placeholder = 'Saved — leave blank to keep it';
-      setConnectionsStatus('Connections saved.', 'success');
-    } catch (error) {
-      setConnectionsStatus(friendlyErrorMessage(error, { operation: 'save connection settings' }), 'error');
-    } finally {
-      saveButton.disabled = false;
-    }
-  });
 
   testButton.addEventListener('click', async () => {
     testButton.disabled = true;

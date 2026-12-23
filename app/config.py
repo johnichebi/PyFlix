@@ -53,10 +53,4 @@ def load_user_connections() -> None:
             setattr(settings, key, value.strip())
 
 
-def save_user_connections(values: dict[str, str]) -> None:
-    path = _user_config_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(values, indent=2), encoding="utf-8")
-
-
 load_user_connections()

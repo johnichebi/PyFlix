@@ -138,40 +138,33 @@
       <div class="view-header">
         <h1>Setup guide</h1>
       </div>
-      <p class="guide-intro">Configure Jackett and qBittorent</p>
+      <p class="guide-intro">Manual credential setup from v1.0.0 is deprecated. PyFlix configures its private qBittorrent profile and reads Jackett’s API key automatically at startup. Use Settings → Services to test the connections, or Contact support if either service is unavailable.</p>
       <div class="guide-grid">
         <article class="guide-card">
-          <h2>1. Configure Jackett</h2>
+          <h2>Automatic setup</h2>
           <ol>
-            <li>Install Jackett via the PyFlix installer.</li>
-            <li>Open Jackett at <code>http://127.0.0.1:9117</code> and add these indexers: </li>
-              <strong>LimeTorrents</strong>
-              <strong>The Pirate Bay</strong>
-              <strong>Torrent Downloads</strong>
-              <strong>TorrentDownload</strong> and
-              <strong>TorrentGalaxyClone</strong>
+            <li>PyFlix provisions its qBittorrent credentials and discovers Jackett’s API key at startup.</li>
+            <li>Use <strong>Test connections</strong> in Settings → Services to check Jackett and qBittorrent.</li>
           </ol>
         </article>
         <article class="guide-card">
-          <h2>2. Configure qBittorrent</h2>
+          <h2>Add the selected Jackett indexers</h2>
           <ol>
-            <li>Install qBittorrent via the PyFlix installer.</li>
-            <li>In qBittorrent, open <strong>Tools → Options → Web UI</strong> and enable the Web User Interface.</li>
-            <li>Set a Web UI username and password. Keep the default address at <code>http://127.0.0.1:8080</code> unless you changed the port.</li>
-            <li>For future launches, enable starting qBittorrent with Windows and starting it minimized to the notification area.</li>
+            <li>Open Jackett at <code>http://127.0.0.1:9117</code> on your browser.</li>
+            <li>Select <strong>Add indexer</strong>, then search for and add each of these indexers:</li>
           </ol>
-        </article>
-        <article class="guide-card guide-card-wide">
-          <h2>3. Connect PyFlix</h2>
-          <ol>
-            <li>Open <strong>Settings → Services</strong> in PyFlix.</li>
-            <li>Enter the Jackett API key, qBittorrent username, and password.</li>
-            <li>Choose <strong>Save connections</strong>, then <strong>Test connections</strong> to check both services.</li>
-            <li><strong>Note</strong>: Leave the Jackett and qBittorrent Web UI URLs as default unless you need to change them.</li>
-          </ol>
+          <ul>
+            <li>LimeTorrents</li>
+            <li>Nyaa.si</li>
+            <li>The Pirate Bay</li>
+            <li>Torrent Downloads</li>
+            <li>TorrentDownload</li>
+            <li>TorrentGalaxyClone</li>
+          </ul>
+          <p>Return to PyFlix and <strong>Test connection</strong> in Settings.</p>
         </article>
       </div>
-      <p class="guide-support">Need Help? <a id="supportLink" href="https://github.com/johnichebi/PyFlix/issues">Contact support</a></p>
+      <p class="guide-support">Need help? <a id="supportLink" href="https://pyflix-site.vercel.app/support">Contact support</a></p>
     </section>
 
     <!-- SETTINGS -->
@@ -182,16 +175,16 @@
 
       <div class="settings-section connection-settings">
         <h2>Services</h2>
-        <p class="settings-section-intro">Connect PyFlix to Jackett and qBittorrent running on this PC. </p>
+        <p class="settings-section-intro">PyFlix manages these local credentials automatically. Use the connection test to check service availability.</p>
         <div class="connection-grid">
-          <label class="connection-field"><span>Jackett address</span><input id="jackettUrl" type="url" autocomplete="url" placeholder="http://localhost:9117"></label>
-          <label class="connection-field"><span>Jackett API key</span><input id="jackettApiKey" type="password" autocomplete="new-password" placeholder="Enter Jackett API key"></label>
-          <label class="connection-field"><span>qBittorrent Web UI address</span><input id="qbHost" type="url" autocomplete="url" placeholder="http://localhost:8080"></label>
-          <label class="connection-field"><span>qBittorrent username</span><input id="qbUsername" type="text" autocomplete="username" placeholder="Web UI username"></label>
-          <label class="connection-field"><span>qBittorrent password</span><input id="qbPassword" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved password"></label>
+          <label class="connection-field"><span>Jackett address</span><input id="jackettUrl" type="url" autocomplete="url" placeholder="Managed by PyFlix" disabled></label>
+          <label class="connection-field"><span>Jackett API key</span><input id="jackettApiKey" type="password" autocomplete="off" placeholder="Managed by PyFlix" disabled></label>
+          <label class="connection-field"><span>qBittorrent Web UI address</span><input id="qbHost" type="url" autocomplete="url" placeholder="Managed by PyFlix" disabled></label>
+          <label class="connection-field"><span>qBittorrent username</span><input id="qbUsername" type="text" autocomplete="off" placeholder="Managed by PyFlix" disabled></label>
+          <label class="connection-field"><span>qBittorrent password</span><input id="qbPassword" type="password" autocomplete="off" placeholder="Managed by PyFlix" disabled></label>
         </div>
         <div class="connection-actions">
-          <button id="saveConnectionsBtn" class="btn-primary" type="button">Save connections</button>
+          <button id="saveConnectionsBtn" class="btn-primary" type="button" disabled>Save connections</button>
           <button id="testConnectionsBtn" class="btn-outline" type="button">Test connections</button>
           <span id="connectionsStatus" class="connections-status" role="status" aria-live="polite"></span>
         </div>
