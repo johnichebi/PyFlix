@@ -10,10 +10,6 @@ on:
       - 'pyflix-android/**'
       - '.github/workflows/android-apk.yml'
 
-permissions:
-  contents: read
-  actions: read
-
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -24,20 +20,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Download latest MovieBox Rust jniLibs (.so)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          RUN_ID=$(gh run list --repo "${{ github.repository }}" --workflow rust-bridge.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-          if [ -n "$RUN_ID" ]; then
-            echo "Downloading pyflix-moviebox-jniLibs from rust-bridge run $RUN_ID..."
-            mkdir -p app/src/main/jniLibs
-            gh run download "$RUN_ID" --repo "${{ github.repository }}" -n pyflix-moviebox-jniLibs -D app/src/main/jniLibs
-            ls -la app/src/main/jniLibs/arm64-v8a app/src/main/jniLibs/x86_64
-          else
-            echo "No successful rust-bridge.yml run found; building APK without native MovieBox .so."
-          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4

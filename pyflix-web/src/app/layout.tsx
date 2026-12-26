@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import { AppShell } from '@/components/AppShell';
 
 export const metadata: Metadata = {
-  title: 'PyFlix — Download for Android',
-  description:
-    'Discover movies, Nollywood hits, cartoons, and anime, and download straight to your phone with zero API keys.',
+  title: 'PyFlix Web',
+  description: 'Discover movies, TV shows, cartoons, and anime.',
   manifest: '/manifest.json',
   icons: { icon: '/pyflix-logo.png', apple: '/pyflix-logo.png' }
 };
@@ -20,7 +20,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           rel="stylesheet"
         />
       </head>
-      <body>{children}</body>
+      <body>
+        <AppShell>{children}</AppShell>
+      </body>
     </html>
   );
 }
