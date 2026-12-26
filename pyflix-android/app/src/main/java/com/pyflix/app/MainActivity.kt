@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.pyflix.app.data.*
+import com.pyflix.app.extensions.SenpwaiQuickJsRuntime
 import com.pyflix.app.ui.BrowserScreen
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -1494,6 +1495,8 @@ private fun SettingsScreen(
     var input by remember(apiBase) { mutableStateOf(apiBase) }
     var exts by remember { mutableStateOf<List<ExtensionItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    val verifyStatus = remember { mutableStateMapOf<String, String>() }
+    var verifyingId by remember { mutableStateOf<String?>(null) }
 
     fun refresh() {
         scope.launch {
@@ -1530,13 +1533,22 @@ private fun SettingsScreen(
             }
         }
         item {
+            NoticeCard(
+                if (MovieBoxBridge.isAvailable) {
+                    "MovieBox-TUI Rust Bridge: Active (MovieBox, 4KHDHub, Dramachi, Addons ready)."
+                } else {
+                    "MovieBox-TUI Rust Bridge: Not bundled yet. Run the 'Build MovieBox Rust Android Bridge (.so)' GitHub workflow to package arm64-v8a & x86_64 libs."
+                }
+            )
+        }
+        item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("Extensions (Senpwai)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Extensions (Senpwai · QuickJS)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("${exts.size} available · ${enabledIds.size} enabled", color = TextDim, style = MaterialTheme.typography.bodySmall)
                 }
                 OutlinedButton(onClick = ::refresh, enabled = !loading) {
@@ -1546,9 +1558,9 @@ private fun SettingsScreen(
         }
         items(exts, key = { it.id }) { ext ->
             val on = enabledIds.contains(ext.id)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            val statusText = verifyStatus[ext.id]
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
@@ -1556,20 +1568,54 @@ private fun SettingsScreen(
                     .border(1.dp, BorderDark, RoundedCornerShape(12.dp))
                     .padding(12.dp)
             ) {
-                AsyncImage(
-                    model = ext.iconUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(SurfaceRaised)
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("${ext.name} v${ext.version}", fontWeight = FontWeight.SemiBold)
-                    Text("API v${ext.apiVersion} · id: ${ext.id}", color = TextDim, style = MaterialTheme.typography.bodySmall)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    AsyncImage(
+                        model = ext.iconUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(SurfaceRaised)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("${ext.name} v${ext.version}", fontWeight = FontWeight.SemiBold)
+                        Text("API v${ext.apiVersion} · id: ${ext.id}", color = TextDim, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = on, onCheckedChange = { onToggleExt(ext.id) })
                 }
-                Switch(checked = on, onCheckedChange = { onToggleExt(ext.id) })
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        enabled = verifyingId != ext.id,
+                        onClick = {
+                            scope.launch {
+                                verifyingId = ext.id
+                                verifyStatus[ext.id] = "Running in QuickJS..."
+                                val res = SenpwaiQuickJsRuntime.loadAndInspect(ext)
+                                verifyStatus[ext.id] = res.fold(
+                                    onSuccess = { info ->
+                                        val hashTag = if (info.sha256Verified) "SHA-256 OK" else "Hash mismatch"
+                                        "$hashTag · sources: ${info.sourceIds.ifEmpty { listOf("none") }.joinToString()}"
+                                    },
+                                    onFailure = { err -> "QuickJS error: ${err.message}" }
+                                )
+                                verifyingId = null
+                            }
+                        }
+                    ) {
+                        Text(if (verifyingId == ext.id) "Checking..." else "Verify JS")
+                    }
+                    if (!statusText.isNullOrBlank()) {
+                        Text(statusText, color = TextDim, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         }
     }

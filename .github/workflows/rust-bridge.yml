@@ -1,0 +1,36 @@
+name: Build MovieBox Rust Android Bridge (.so)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-so:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pyflix-android/rust-bridge
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Build native Android libraries
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+        run: |
+          cargo ndk -t arm64-v8a -t x86_64 -o ../app/src/main/jniLibs build --release
+
+      - name: Upload jniLibs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pyflix-moviebox-jniLibs
+          path: pyflix-android/app/src/main/jniLibs
+          if-no-files-found: error

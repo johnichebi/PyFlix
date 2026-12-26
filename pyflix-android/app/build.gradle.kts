@@ -57,4 +57,6 @@ dependencies {
     implementation("org.libtorrent4j:libtorrent4j:2.1.0-31")
     implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-31")
     implementation("org.libtorrent4j:libtorrent4j-android-x86_64:2.1.0-31")
+    // Embedded QuickJS engine for executing Senpwai JS extensions locally (zero Node.js)
+    implementation("app.cash.quickjs:quickjs-android:0.9.2")
 }
