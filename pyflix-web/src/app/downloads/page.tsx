@@ -2,60 +2,80 @@
 
 import { useEffect, useState } from 'react';
 import { trackEvent } from '@/lib/analytics';
-import { clearDownloads, getDownloads, removeDownload } from '@/lib/store';
-import type { QueuedDownload } from '@/lib/types';
+import { addDownloads, clearDownloads, getDownloads, removeDownload } from '@/lib/store';
+import type { QueuedDownload, ReleaseItem } from '@/lib/types';
 
 export default function DownloadsPage() {
   const [items, setItems] = useState<QueuedDownload[]>([]);
-  const [progressMap, setProgressMap] = useState<Record<string, number>>({});
-  const [pausedMap, setPausedMap] = useState<Record<string, boolean>>({});
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    const sync = () => {
-      const next = getDownloads();
-      setItems(next);
-      setProgressMap((prev) => {
-        const out = { ...prev };
-        for (const item of next) {
-          if (out[item.id] === undefined) {
-            out[item.id] = item.status === 'ready' ? 100 : 12;
-          }
-        }
-        return out;
-      });
-    };
+    const sync = () => setItems(getDownloads());
     sync();
     window.addEventListener('pyflix:downloads-changed', sync);
     return () => window.removeEventListener('pyflix:downloads-changed', sync);
   }, []);
 
-  // Smoothly animate queued items toward 100% ready state.
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setProgressMap((prev) => {
-        let changed = false;
-        const next = { ...prev };
-        for (const item of items) {
-          if (pausedMap[item.id]) continue;
-          const current = next[item.id] ?? 0;
-          if (current < 100) {
-            const step = Math.max(2, Math.round((100 - current) * 0.18));
-            next[item.id] = Math.min(100, current + step);
-            changed = true;
-          }
-        }
-        return changed ? next : prev;
+  async function resolveMissingLink(item: QueuedDownload) {
+    setResolvingId(item.id);
+    setFeedback((prev) => ({ ...prev, [item.id]: '' }));
+    try {
+      const epMatch = item.title.match(/Episode\s*(\d+)/i);
+      const cleanTitle = item.title.replace(/\s*Episode\s*\d+.*$/i, '').trim();
+      const qs = new URLSearchParams({
+        kind: item.kind === 'anime' ? 'anime' : 'movie',
+        q: cleanTitle
       });
-    }, 450);
-    return () => clearInterval(timer);
-  }, [items, pausedMap]);
+      if (epMatch) qs.set('episode', epMatch[1]);
+
+      const res = await fetch(`/api/releases?${qs.toString()}`);
+      const data = (await res.json()) as { items?: ReleaseItem[]; source?: string };
+      const best = data.items?.[0];
+      if (!best) {
+        setFeedback((prev) => ({ ...prev, [item.id]: 'No public magnet or torrent found for this title yet.' }));
+        return;
+      }
+
+      const updated: QueuedDownload = {
+        ...item,
+        source: best.tracker,
+        status: 'ready',
+        magnetUrl: best.magnetUrl,
+        torrentUrl: best.torrentUrl,
+        quality: best.quality,
+        size: best.size
+      };
+      removeDownload(item.id);
+      setItems(addDownloads([updated]));
+      setFeedback((prev) => ({ ...prev, [item.id]: `Resolved ${best.quality} release (${best.size}) from ${best.tracker}.` }));
+    } catch {
+      setFeedback((prev) => ({ ...prev, [item.id]: 'Could not reach release resolver. Try again.' }));
+    } finally {
+      setResolvingId(null);
+    }
+  }
+
+  async function copyMagnet(item: QueuedDownload) {
+    if (!item.magnetUrl) return;
+    try {
+      await navigator.clipboard.writeText(item.magnetUrl);
+      setCopiedId(item.id);
+      setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1800);
+    } catch {
+      // Ignore clipboard failures on restricted contexts.
+    }
+  }
 
   return (
     <>
       <div className="page-header">
         <div>
           <h1>Downloads</h1>
-          <p>{items.length ? `${items.length} item${items.length === 1 ? '' : 's'}` : 'Your queue is empty'}</p>
+          <p>
+            {items.length ? `${items.length} saved item${items.length === 1 ? '' : 's'}` : 'Your queue is empty'}
+          </p>
         </div>
         {items.length > 0 && (
           <button
@@ -64,7 +84,6 @@ export default function DownloadsPage() {
             onClick={() => {
               clearDownloads();
               setItems([]);
-              setProgressMap({});
             }}
           >
             Clear all
@@ -72,14 +91,19 @@ export default function DownloadsPage() {
         )}
       </div>
 
+      <p className="notice" style={{ marginBottom: 16 }}>
+        Browsers cannot download BitTorrent files directly. Click <strong>Open Magnet</strong> or{' '}
+        <strong>.torrent</strong> to start the real download in your torrent client (such as qBittorrent, LibreTorrent,
+        or Flud on Android).
+      </p>
+
       {items.length === 0 ? (
-        <p className="notice">Open any movie or anime from Home to download or queue items here.</p>
+        <p className="notice">Open any movie or anime from Home to pick a release and save it here.</p>
       ) : (
         <div className="list-stack">
           {items.map((item) => {
-            const pct = progressMap[item.id] ?? (item.status === 'ready' ? 100 : 0);
-            const isPaused = Boolean(pausedMap[item.id]);
-            const isReady = pct >= 100;
+            const hasLink = Boolean(item.magnetUrl || item.torrentUrl);
+            const isResolving = resolvingId === item.id;
             return (
               <div key={item.id} className="release-row download-card">
                 <div className="download-card-top">
@@ -90,28 +114,25 @@ export default function DownloadsPage() {
                       {item.kind} · {item.source}
                       {item.quality ? ` · ${item.quality}` : ''}
                       {item.size ? ` · ${item.size}` : ''}
-                      {` · ${isPaused ? 'Paused' : isReady ? 'Ready' : 'Preparing link'}`}
+                      {` · ${hasLink ? 'Link ready' : 'Needs link'}`}
                     </p>
                   </div>
-                  <span className="download-pct">{pct}%</span>
                 </div>
 
-                <div className="progress-track" aria-label={`Progress ${pct}%`}>
-                  <div
-                    className={`progress-fill${isReady ? ' ready' : isPaused ? ' paused' : ''}`}
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
+                {feedback[item.id] && (
+                  <p style={{ margin: 0, fontSize: 12, color: 'var(--text-dim)' }}>{feedback[item.id]}</p>
+                )}
 
                 <div className="release-actions">
-                  {!isReady && (
+                  {!hasLink && (
                     <button
                       type="button"
-                      className="btn-outline"
+                      className="btn-primary"
                       style={{ minHeight: 34, padding: '0 12px', fontSize: 12 }}
-                      onClick={() => setPausedMap((p) => ({ ...p, [item.id]: !p[item.id] }))}
+                      disabled={isResolving}
+                      onClick={() => resolveMissingLink(item)}
                     >
-                      {isPaused ? 'Resume' : 'Pause'}
+                      {isResolving ? 'Finding link...' : 'Find link'}
                     </button>
                   )}
                   {item.torrentUrl && (
@@ -123,7 +144,7 @@ export default function DownloadsPage() {
                       style={{ minHeight: 34, padding: '0 12px', fontSize: 12 }}
                       onClick={() => trackEvent('click_torrent', { title: item.title, source: item.source })}
                     >
-                      .torrent
+                      Download .torrent
                     </a>
                   )}
                   {item.magnetUrl && (
@@ -133,8 +154,18 @@ export default function DownloadsPage() {
                       style={{ minHeight: 34, padding: '0 12px', fontSize: 12 }}
                       onClick={() => trackEvent('click_magnet', { title: item.title, source: item.source })}
                     >
-                      Magnet
+                      Open Magnet
                     </a>
+                  )}
+                  {item.magnetUrl && (
+                    <button
+                      type="button"
+                      className="btn-outline"
+                      style={{ minHeight: 34, padding: '0 12px', fontSize: 12 }}
+                      onClick={() => copyMagnet(item)}
+                    >
+                      {copiedId === item.id ? 'Copied' : 'Copy'}
+                    </button>
                   )}
                   <button
                     type="button"
