@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$buildRoot = Join-Path $repoRoot 'backend-build'
+$buildRoot = if ($env:PYFLIX_BUILD_ROOT) { Join-Path $env:PYFLIX_BUILD_ROOT 'backend-build' } else { Join-Path $repoRoot 'backend-build' }
 $envFile = Join-Path $repoRoot 'app/.env'
 if (-not (Test-Path -LiteralPath $envFile)) { throw "Missing app/.env required for the configured beta build." }
 
@@ -21,6 +21,7 @@ try {
         --collect-all groq `
         --collect-all tmdbsimple `
         --collect-all guessit `
+        --collect-all babelfish `
         --collect-all qbittorrentapi `
         --hidden-import uvicorn.logging `
         --hidden-import uvicorn.loops.auto `

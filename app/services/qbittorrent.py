@@ -13,7 +13,8 @@ def get_client()-> qbittorrentapi.Client:
     client = qbittorrentapi.Client(
         host=settings.QB_HOST,
         username=settings.QB_USERNAME,
-        password=settings.QB_PASSWORD
+        password=settings.QB_PASSWORD,
+        REQUESTS_ARGS={"timeout": 2.0},
     )
     try:
         with timed_stage("qbittorrent.login"):

@@ -42,7 +42,6 @@ def _user_config_path() -> Path:
 
 
 def load_user_connections() -> None:
-    """Apply desktop-entered service settings over environment defaults."""
     try:
         values = json.loads(_user_config_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):

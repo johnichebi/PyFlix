@@ -113,19 +113,38 @@ function setConnectionsStatus(text, state = '') {
 }
 
 async function loadConnectionSettings() {
-  try {
-    const response = await fetch(`${apiBase()}/settings/connections`);
-    if (!response.ok) throw new Error('Could not load connection settings.');
-    const data = await response.json();
-    document.getElementById('jackettUrl').value = data.jackett_url || 'http://localhost:9117';
-    document.getElementById('jackettApiKey').placeholder = data.jackett_api_key_configured ? 'Managed automatically' : 'Waiting for Jackett setup';
-    document.getElementById('qbHost').value = data.qb_host || 'http://localhost:8080';
-    document.getElementById('qbUsername').value = data.qb_username || '';
-    document.getElementById('qbPassword').placeholder = data.qb_password_configured ? 'Managed automatically' : 'Waiting for qBittorrent setup';
-  } catch (error) {
-    setConnectionsStatus('Backend unavailable. Start PyFlix services, then reload Settings.', 'error');
+  const attempts = 45;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (attempt === 0) setConnectionsStatus('Starting local services…');
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 1500);
+      let response;
+      try {
+        response = await fetch(`${apiBase()}/settings/connections`, { signal: controller.signal });
+      } finally {
+        clearTimeout(timeout);
+      }
+      if (!response.ok) throw new Error('Could not load connection settings.');
+      const data = await response.json();
+      document.getElementById('jackettUrl').value = data.jackett_url || 'http://localhost:9117';
+      document.getElementById('jackettApiKey').placeholder = data.jackett_api_key_configured ? 'Managed automatically' : 'Waiting for Jackett setup';
+      document.getElementById('qbHost').value = data.qb_host || 'http://localhost:8080';
+      document.getElementById('qbUsername').value = data.qb_username || '';
+      document.getElementById('qbPassword').placeholder = data.qb_password_configured ? 'Managed automatically' : 'Waiting for qBittorrent setup';
+      setConnectionsStatus('Local services are ready.', 'success');
+      return true;
+    } catch (error) {
+      if (attempt < attempts - 1) {
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+    }
   }
+  setConnectionsStatus('PyFlix could not start its local backend. Restart the app; if it persists, send support the startup.log from %LOCALAPPDATA%\\PyFlix\\logs.', 'error');
+  return false;
 }
+
+let connectionSettingsReady = Promise.resolve(false);
 
 function wireConnectionSettings() {
   const testButton = document.getElementById('testConnectionsBtn');
@@ -134,6 +153,7 @@ function wireConnectionSettings() {
     testButton.disabled = true;
     setConnectionsStatus('Testing connections…');
     try {
+      if (!await connectionSettingsReady) throw new Error('Backend unavailable. Review startup.log in %LOCALAPPDATA%\\PyFlix\\logs.');
       const response = await fetch(`${apiBase()}/settings/connections/test`, { method: 'POST' });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || 'Connection test failed.');
@@ -1448,7 +1468,7 @@ function updateBadges() {
 // ══════════════════════════════════════════════════════════════════════
 Settings.load();
 populateSettingsForm();
-loadConnectionSettings();
+connectionSettingsReady = loadConnectionSettings();
 wireCustomSelects();
 wireSettingsForm();
 wireConnectionSettings();

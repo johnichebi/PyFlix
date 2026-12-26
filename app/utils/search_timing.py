@@ -1,5 +1,3 @@
-"""Opt-in, request-local search timings. Durations are wall-clock milliseconds."""
-
 import json
 import logging
 import os
@@ -25,7 +23,6 @@ class SearchTiming:
 
 @contextmanager
 def capture_search_timing():
-    """Capture one search, including early returns and failures."""
     existing = _current.get()
     if existing is not None:
         yield existing
@@ -42,7 +39,6 @@ def capture_search_timing():
 
 @contextmanager
 def timed_stage(name, **details):
-    """Record a stage if a capture is active. Never include queries or credentials."""
     timing = _current.get()
     if timing is None:
         yield
@@ -70,7 +66,6 @@ def timing_note(name, **details):
 
 
 def profile_search(function):
-    """Log timings when PYFLIX_SEARCH_TIMING is enabled, or reuse a CLI capture."""
     @wraps(function)
     async def wrapped(*args, **kwargs):
         if _current.get() is not None or os.getenv("PYFLIX_SEARCH_TIMING", "").lower() not in {"1", "true", "yes"}:

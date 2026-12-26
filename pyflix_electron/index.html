@@ -138,21 +138,19 @@
       <div class="view-header">
         <h1>Setup guide</h1>
       </div>
-      <p class="guide-intro">Manual credential setup from v1.0.0 is deprecated. PyFlix configures its private qBittorrent profile and reads Jackett’s API key automatically at startup. Use Settings → Services to test the connections, or Contact support if either service is unavailable.</p>
+      <p class="guide-intro">Manual credential setup from v1.0.0 is deprecated. PyFlix configures its private qBittorrent profile, reads Jackett’s API key, and enables the recommended public indexers automatically at startup. Use Settings → Services to test the connections, or Contact support if either service is unavailable.</p>
+      <p class="guide-intro">If startup or a connection check fails, attach <code>%LOCALAPPDATA%\PyFlix\logs\startup.log</code> when contacting support. The app also writes Electron launch errors to <code>%APPDATA%\PyFlix\logs\desktop.log</code>. These logs do not contain service passwords or API keys.</p>
       <div class="guide-grid">
         <article class="guide-card">
           <h2>Automatic setup</h2>
           <ol>
-            <li>PyFlix provisions its qBittorrent credentials and discovers Jackett’s API key at startup.</li>
+            <li>PyFlix provisions its qBittorrent credentials, discovers Jackett’s API key, and enables the recommended indexers at startup.</li>
             <li>Use <strong>Test connections</strong> in Settings → Services to check Jackett and qBittorrent.</li>
           </ol>
         </article>
         <article class="guide-card">
-          <h2>Add the selected Jackett indexers</h2>
-          <ol>
-            <li>Open Jackett at <code>http://127.0.0.1:9117</code> on your browser.</li>
-            <li>Select <strong>Add indexer</strong>, then search for and add each of these indexers:</li>
-          </ol>
+          <h2>Recommended indexers</h2>
+          <p>PyFlix attempts to enable these public indexers automatically:</p>
           <ul>
             <li>LimeTorrents</li>
             <li>Nyaa.si</li>
@@ -161,7 +159,7 @@
             <li>TorrentDownload</li>
             <li>TorrentGalaxyClone</li>
           </ul>
-          <p>Return to PyFlix and <strong>Test connection</strong> in Settings.</p>
+          <p>If one is missing, open Jackett at <code>http://127.0.0.1:9117</code>, add only the missing indexer, then test the connection in Settings.</p>
         </article>
       </div>
       <p class="guide-support">Need help? <a id="supportLink" href="https://pyflix-site.vercel.app/support">Contact support</a></p>

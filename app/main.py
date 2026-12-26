@@ -42,6 +42,11 @@ app.add_middleware(
 
 app.include_router(router, prefix="/api")
 
+
+@app.get("/health", include_in_schema=False)
+async def health():
+    return {"status": "ok", "service": "pyflix"}
+
 if __name__ == "__main__":
     import uvicorn
     from app.config import settings
