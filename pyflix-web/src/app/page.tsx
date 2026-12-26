@@ -1,297 +1,107 @@
-'use client';
+const REPO_URL = 'https://github.com/johnichebi/PyFlix';
+const APK_WORKFLOW_URL = 'https://github.com/johnichebi/PyFlix/actions/workflows/android-apk.yml';
 
-import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
-import { MediaRow } from '@/components/MediaRow';
-import { trackEvent } from '@/lib/analytics';
-import { addSearchHistory, clearSearchHistory, getSearchHistory } from '@/lib/store';
-import type { MediaItem } from '@/lib/types';
+const FEATURES = [
+  {
+    title: 'Movies, Nollywood & Anime',
+    description:
+      'Browse trending 2026 releases, Nollywood movies, cartoons, and anime with episode lists and genre filters.'
+  },
+  {
+    title: 'Built-In Downloads',
+    description:
+      'Native libtorrent4j and Android DownloadManager save files directly into Downloads/PyFlix with real progress.'
+  },
+  {
+    title: 'Senpwai Extensions on Phone',
+    description:
+      'Runs Senpwai JS extensions locally via QuickJS, with a visible browser verification sheet whenever a site asks.'
+  }
+];
 
-type HomeFilter = 'all' | 'movies' | 'nollywood' | 'cartoons' | 'anime';
-
-function SkeletonRow({ title }: { title: string }) {
+export default function DownloadPage() {
   return (
-    <section className="row-section" aria-hidden="true">
-      <div className="row-head">
-        <h2>{title}</h2>
-      </div>
-      <div className="poster-scroll">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="poster-card">
-            <div className="skeleton-poster" />
-            <div className="skeleton-line" />
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
+    <div className="lp-page">
+      <header className="lp-topbar">
+        <a className="lp-brand" href="/" aria-label="PyFlix home">
+          <img src="/pyflix-logo.png" alt="PyFlix logo" width={28} height={28} />
+          <span>PyFlix</span>
+        </a>
+        <nav className="lp-nav" aria-label="Links">
+          <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+          <a className="lp-nav-btn" href={APK_WORKFLOW_URL} target="_blank" rel="noopener noreferrer">
+            Download APK
+          </a>
+        </nav>
+      </header>
 
-export default function HomePage() {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState('');
-  const [activeQuery, setActiveQuery] = useState('');
-  const [history, setHistory] = useState<string[]>([]);
-  const [filter, setFilter] = useState<HomeFilter>('all');
+      <main className="lp-main">
+        <div className="lp-glow" aria-hidden="true" />
 
-  const [trendingMovies, setTrendingMovies] = useState<MediaItem[]>([]);
-  const [nollywood, setNollywood] = useState<MediaItem[]>([]);
-  const [cartoons, setCartoons] = useState<MediaItem[]>([]);
-  const [trendingAnime, setTrendingAnime] = useState<MediaItem[]>([]);
-  const [popularAnime, setPopularAnime] = useState<MediaItem[]>([]);
-  const [animeMovies, setAnimeMovies] = useState<MediaItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+        <img className="lp-logo" src="/pyflix-logo.png" alt="PyFlix app icon" width={88} height={88} />
 
-  async function loadSearch(q: string) {
-    setLoading(true);
-    setError(null);
-    setActiveQuery(q);
-    setHistory(addSearchHistory(q));
-    trackEvent('search', { query: q });
-    try {
-      const [mRes, aRes] = await Promise.all([
-        fetch(`/api/movies?q=${encodeURIComponent(q)}`),
-        fetch(`/api/anime?q=${encodeURIComponent(q)}`)
-      ]);
-      const [mData, aData] = await Promise.all([mRes.json(), aRes.json()]);
-      setTrendingMovies(Array.isArray(mData.items) ? mData.items.slice(0, 18) : []);
-      setNollywood([]);
-      setCartoons([]);
-      setTrendingAnime(Array.isArray(aData.items) ? aData.items.slice(0, 18) : []);
-      setPopularAnime([]);
-      setAnimeMovies([]);
-    } catch {
-      setError('Could not search right now. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  }
+        <h1 className="lp-title">PyFlix</h1>
 
-  async function loadHome() {
-    setLoading(true);
-    setError(null);
-    setActiveQuery('');
-    try {
-      const [mov, nol, cart, aniTrend, aniPop, aniMov] = await Promise.all([
-        fetch('/api/movies').then((r) => r.json()),
-        fetch('/api/movies?curated=nollywood').then((r) => r.json()),
-        fetch('/api/movies?genre=Animation').then((r) => r.json()),
-        fetch('/api/anime?sort=TRENDING_DESC').then((r) => r.json()),
-        fetch('/api/anime?sort=POPULARITY_DESC').then((r) => r.json()),
-        fetch('/api/anime?format=MOVIE&sort=POPULARITY_DESC').then((r) => r.json())
-      ]);
-      setTrendingMovies(Array.isArray(mov.items) ? mov.items.slice(0, 16) : []);
-      setNollywood(Array.isArray(nol.items) ? nol.items.slice(0, 16) : []);
-      setCartoons(Array.isArray(cart.items) ? cart.items.slice(0, 16) : []);
-      setTrendingAnime(Array.isArray(aniTrend.items) ? aniTrend.items.slice(0, 16) : []);
-      setPopularAnime(Array.isArray(aniPop.items) ? aniPop.items.slice(0, 16) : []);
-      setAnimeMovies(Array.isArray(aniMov.items) ? aniMov.items.slice(0, 16) : []);
-    } catch {
-      setError('Could not load catalog right now. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  }
+        <p className="lp-tagline">
+          Discover movies, Nollywood hits, cartoons, and anime. Download directly on Android with zero API keys.
+        </p>
 
-  useEffect(() => {
-    setHistory(getSearchHistory());
-    loadHome();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
-        e.preventDefault();
-        inputRef.current?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
-  function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const trimmed = query.trim();
-    if (trimmed) loadSearch(trimmed);
-    else loadHome();
-  }
-
-  const show = (section: Exclude<HomeFilter, 'all'>) => filter === 'all' || filter === section;
-  const spotlight = !loading && !activeQuery && filter === 'all' ? trendingMovies[0] : null;
-
-  return (
-    <>
-      <section className="hero">
-        <div className="hero-title">
-          <img src="/pyflix-logo.png" alt="PyFlix logo" width={40} height={40} />
-          <h1>Find any movie.</h1>
-        </div>
-        <p className="hero-sub">Trending Nigerian movies, Hollywood, cartoons, and anime.</p>
-
-        <form className="search-form" onSubmit={onSubmit}>
-          <input
-            ref={inputRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search movies, Nollywood, cartoons, or anime... (/)"
-            aria-label="Search movies or anime"
-          />
-          {activeQuery && (
-            <button
-              type="button"
-              className="btn-outline"
-              style={{ minHeight: 34, padding: '0 12px', borderRadius: 999 }}
-              onClick={() => {
-                setQuery('');
-                loadHome();
-              }}
+        <div className="lp-cta-row">
+          <a
+            className="lp-primary-btn"
+            href={APK_WORKFLOW_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
             >
-              Clear
-            </button>
-          )}
-          <button type="submit" className="search-submit" aria-label="Search">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
+              <path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 18v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" />
             </svg>
-          </button>
-        </form>
+            <span>Download for Android (APK)</span>
+          </a>
+          <a className="lp-secondary-btn" href={REPO_URL} target="_blank" rel="noopener noreferrer">
+            View Source
+          </a>
+        </div>
 
-        {history.length > 0 && !activeQuery && (
-          <div className="history-row">
-            {history.slice(0, 5).map((term) => (
-              <button
-                key={term}
-                type="button"
-                className="history-chip"
-                onClick={() => {
-                  setQuery(term);
-                  loadSearch(term);
-                }}
-              >
-                {term}
-              </button>
-            ))}
-            <button
-              type="button"
-              className="history-clear"
-              onClick={() => {
-                clearSearchHistory();
-                setHistory([]);
-              }}
-            >
-              Clear
-            </button>
-          </div>
-        )}
+        <p className="lp-meta">Android 7.0+ · Free · Open Source · No API keys required</p>
 
-        {!activeQuery && (
-          <div className="pill-row" style={{ justifyContent: 'center', marginTop: 16 }}>
-            {(
-              [
-                ['all', 'All'],
-                ['movies', 'Movies'],
-                ['nollywood', 'Nollywood'],
-                ['cartoons', 'Cartoons'],
-                ['anime', 'Anime']
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                className={`pill${filter === key ? ' active' : ''}`}
-                onClick={() => setFilter(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {spotlight && (
-        <section className="spotlight-card">
-          {spotlight.posterUrl && (
-            <img className="spotlight-poster" src={spotlight.posterUrl} alt={spotlight.title} />
-          )}
-          <div className="spotlight-copy">
-            <span className="spotlight-badge">FEATURED</span>
-            <h2>{spotlight.title}</h2>
-            <p className="spotlight-meta">
-              {[spotlight.year, spotlight.rating ? `★ ${spotlight.rating}` : null].filter(Boolean).join(' · ')}
-            </p>
-            {spotlight.overview && <p className="spotlight-desc">{spotlight.overview}</p>}
-            <div className="pill-row">
-              <Link href={`/movie/${spotlight.id}`} className="btn-primary">
-                Open &amp; Download
-              </Link>
-              <Link href="/genre" className="btn-outline">
-                Browse Genres
-              </Link>
-            </div>
-          </div>
+        <section className="lp-features" aria-label="Features">
+          {FEATURES.map((item) => (
+            <article key={item.title} className="lp-card">
+              <h2>{item.title}</h2>
+              <p>{item.description}</p>
+            </article>
+          ))}
         </section>
-      )}
 
-      {error && <p className="notice">{error}</p>}
+        <section className="lp-install" aria-label="How to install">
+          <h3>Quick install</h3>
+          <p>
+            Open the latest green run in GitHub Actions, download <strong>PyFlix-Android-Debug-APK</strong>,
+            unzip it, and install the APK on your phone.
+          </p>
+        </section>
+      </main>
 
-      {loading && (
-        <>
-          <SkeletonRow title="Trending Movies" />
-          <SkeletonRow title="Nollywood & Nigerian" />
-          <SkeletonRow title="Trending Anime" />
-        </>
-      )}
-
-      {!loading && (activeQuery || show('movies')) && trendingMovies.length > 0 && (
-        <MediaRow
-          title={activeQuery ? `Movies for "${activeQuery}"` : 'Trending Movies'}
-          items={trendingMovies}
-          scroll={!activeQuery}
-          actionHref={activeQuery ? undefined : '/genre'}
-          actionLabel={activeQuery ? undefined : 'All genres'}
-        />
-      )}
-
-      {!loading && !activeQuery && show('nollywood') && nollywood.length > 0 && (
-        <MediaRow
-          title="Nollywood & Nigerian"
-          items={nollywood}
-          scroll
-          actionHref="/genre/movie/nollywood"
-          actionLabel="See all"
-        />
-      )}
-
-      {!loading && !activeQuery && show('cartoons') && cartoons.length > 0 && (
-        <MediaRow
-          title="Cartoons & Animation"
-          items={cartoons}
-          scroll
-          actionHref="/genre/movie/animation"
-          actionLabel="See all"
-        />
-      )}
-
-      {!loading && (activeQuery || show('anime')) && trendingAnime.length > 0 && (
-        <MediaRow
-          title={activeQuery ? `Anime for "${activeQuery}"` : 'Trending Anime'}
-          items={trendingAnime}
-          scroll={!activeQuery}
-          actionHref="/genre"
-          actionLabel="30+ anime genres"
-        />
-      )}
-
-      {!loading && !activeQuery && show('anime') && popularAnime.length > 0 && (
-        <MediaRow title="Popular Anime" items={popularAnime} scroll />
-      )}
-
-      {!loading && !activeQuery && show('anime') && animeMovies.length > 0 && (
-        <MediaRow title="Anime Movies" items={animeMovies} scroll />
-      )}
-
-      {!loading && !error && trendingMovies.length === 0 && trendingAnime.length === 0 && (
-        <p className="notice">No matches found for &ldquo;{activeQuery}&rdquo;.</p>
-      )}
-    </>
+      <footer className="lp-footer">
+        <span>© 2026 PyFlix</span>
+        <span aria-hidden="true">·</span>
+        <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
+          johnichebi/PyFlix
+        </a>
+      </footer>
+    </div>
   );
 }
