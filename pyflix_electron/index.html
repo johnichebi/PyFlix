@@ -12,27 +12,37 @@
 <div class="app">
 
   <!-- Icon rail -->
-  <nav class="rail">
-    <div class="rail-logo">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M17 2 12 7 7 2"/></svg>
-    </div>
+  <nav class="rail" id="sidebar">
     <button class="rail-btn active" data-view="home" title="Home" aria-current="page">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/></svg>
+      <span class="rail-label">Home</span>
     </button>
     <button class="rail-btn" data-view="discover" title="Discover">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12Z"/></svg>
+      <span class="rail-label">Discover</span>
     </button>
     <button class="rail-btn" data-view="saved" title="Bookmarks" aria-label="Bookmarks">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>
+      <span class="rail-label">Bookmarks</span>
       <span class="rail-badge hidden" id="savedBadge">0</span>
     </button>
     <button class="rail-btn" data-view="downloads" title="Downloads">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+      <span class="rail-label">Downloads</span>
       <span class="rail-badge hidden" id="downloadsBadge">0</span>
     </button>
     <div class="rail-spacer"></div>
+    <button class="rail-btn rail-toggle" id="sidebarToggle" type="button" aria-label="Collapse sidebar" title="Collapse sidebar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6M20 6l-6 6 6 6"/></svg>
+      <span class="rail-label">Collapse sidebar</span>
+    </button>
+    <button class="rail-btn" data-view="guide" title="Setup guide">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M4 5.5v12M8 7h8M8 11h8M8 15h5"/></svg>
+      <span class="rail-label">Guide</span>
+    </button>
     <button class="rail-btn" data-view="settings" title="Settings">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+      <span class="rail-label">Settings</span>
     </button>
   </nav>
 
@@ -42,28 +52,45 @@
     <section class="view home-screen active" data-view="home">
       <div class="home-hero">
         <h1>Find any movie.</h1>
-        <p>High quality torrents from the swarm.</p>
+        <p>High quality torrents from the network.</p>
         <form id="searchForm" class="search-bar">
           <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-          <input id="searchQuery" aria-label="Search titles" placeholder="Search titles, directors, or IMDB IDs..." autocomplete="off" />
+          <input id="searchQuery" aria-label="Search titles" placeholder="Search titles..." autocomplete="off" />
+          <div class="custom-select search-quality-select" data-custom-select>
+            <select id="searchQuality" class="custom-select-native" data-setting="defaultQuality" aria-label="Search quality">
+              <option value="">Any</option>
+              <option value="2160p">4K</option>
+              <option value="1080p">1080p</option>
+              <option value="720p">720p</option>
+              <option value="480p">480p</option>
+              <option value="360p">360p</option>
+            </select>
+            <button class="custom-select-trigger liquid-glass-surface" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Search quality">
+              <span class="custom-select-value"></span>
+              <svg class="custom-select-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg>
+            </button>
+            <div class="custom-select-menu liquid-glass-surface" role="listbox" aria-label="Search quality" hidden></div>
+          </div>
           <button class="search-submit" type="submit" aria-label="Search">
               <img src="icons/icons8-send-60.png" class="rail-icons">
           </button>
         </form>
+        <div id="searchProgress" class="search-progress hidden" role="status" aria-live="polite" aria-atomic="true">
+          <div class="search-progress-label" id="searchProgressLabel"></div>
+          <div class="search-progress-track" aria-hidden="true">
+            <div id="searchProgressFill" class="search-progress-fill"></div>
+          </div>
+        </div>
       </div>
       <section id="homePopular" class="home-popular" aria-labelledby="homePopularTitle">
-        <h2 id="homePopularTitle">Popular movies</h2>
-        <div id="homePopularGrid" class="home-popular-grid" aria-busy="true"></div>
-        <p id="homePopularMessage" class="home-popular-message" role="status">Loading popular movies…</p>
-        <div class="home-popular-actions">
-          <button id="homePopularRetry" class="home-popular-retry hidden" type="button">Try again</button>
-          <button id="homeSeeMore" class="home-see-more" type="button">See more <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+        <h2 id="homePopularTitle">Recommended</h2>
+        <div class="home-popular-row">
+          <div id="homePopularGrid" class="home-popular-grid" aria-busy="true"></div>
+          <button id="homeSeeMore" class="home-see-more liquid-glass-surface" type="button">See more <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
         </div>
+        <p id="homePopularMessage" class="home-popular-message" role="status">Loading popular movies…</p>
+        <div class="home-popular-actions"><button id="homePopularRetry" class="home-popular-retry hidden" type="button">Try again</button></div>
       </section>
-      <div id="searchMessage" class="message hidden" role="status" aria-live="polite">
-        <span class="message-text"></span>
-        <button class="msg-close" type="button" aria-label="Dismiss">&times;</button>
-      </div>
       <div id="showBanner" class="show-banner hidden"></div>
         
       <div id="searchResults" class="result-list"></div>
@@ -71,18 +98,17 @@
 
     <!-- DISCOVER -->
     <section class="view" data-view="discover">
-      <div class="view-header">
-        <h1>Discover</h1>
-        <p>Trending, popular, and picks based on what you've saved</p>
-      </div>
-      <div class="discover-controls">
-        <div class="segmented" id="resFilter">
-          <button class="seg active" data-value="">All</button>
-          <button class="seg" data-value="2160p">4K</button>
-          <button class="seg" data-value="1080p">1080p</button>
+      <div class="view-header discover-header">
+        <div>
+          <h1>Discover</h1>
+          <p>Trending, popular, and picks based on what you've saved</p>
         </div>
+        <button id="discoverReloadBtn" class="discover-reload-btn" type="button" aria-label="Reload Discover" title="Reload Discover">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.4-3"/></svg>
+          <span>Reload</span>
+        </button>
       </div>
-      <div id="discoverMessage" class="message hidden" role="status" aria-live="polite">
+      <div id="discoverMessage" class="message discover-message hidden" role="status" aria-live="polite">
         <span class="message-text"></span>
         <button class="msg-close" type="button" aria-label="Dismiss">&times;</button>
       </div>
@@ -107,53 +133,82 @@
       <div id="downloadsListEl" class="stack-list"></div>
     </section>
 
+    <!-- SETUP GUIDE -->
+    <section class="view" data-view="guide">
+      <div class="view-header">
+        <h1>Setup guide</h1>
+      </div>
+      <p class="guide-intro">Manual credential setup from v1.0.0 is deprecated. PyFlix configures its private qBittorrent profile, reads Jackett’s API key, and enables the recommended public indexers automatically at startup. Use Settings → Services to test the connections, or Contact support if either service is unavailable.</p>
+      <p class="guide-intro">If startup or a connection check fails, attach <code>%LOCALAPPDATA%\PyFlix\logs\startup.log</code> when contacting support. The app also writes Electron launch errors to <code>%APPDATA%\PyFlix\logs\desktop.log</code>. These logs do not contain service passwords or API keys.</p>
+      <div class="guide-grid">
+        <article class="guide-card">
+          <h2>Automatic setup</h2>
+          <ol>
+            <li>PyFlix provisions its qBittorrent credentials, discovers Jackett’s API key, and enables the recommended indexers at startup.</li>
+            <li>Use <strong>Test connections</strong> in Settings → Services to check Jackett and qBittorrent.</li>
+          </ol>
+        </article>
+        <article class="guide-card">
+          <h2>Recommended indexers</h2>
+          <p>PyFlix attempts to enable these public indexers automatically:</p>
+          <ul>
+            <li>LimeTorrents</li>
+            <li>Nyaa.si</li>
+            <li>The Pirate Bay</li>
+            <li>Torrent Downloads</li>
+            <li>TorrentDownload</li>
+            <li>TorrentGalaxyClone</li>
+          </ul>
+          <p>If one is missing, open Jackett at <code>http://127.0.0.1:9117</code>, add only the missing indexer, then test the connection in Settings.</p>
+        </article>
+      </div>
+      <p class="guide-support">Need help? <a id="supportLink" href="https://pyflix-site.vercel.app/support">Contact support</a></p>
+    </section>
+
     <!-- SETTINGS -->
     <section class="view" data-view="settings">
       <div class="view-header">
         <h1>Settings</h1>
-        <p>Configure PyFlix to your preferences</p>
       </div>
 
-      <div class="settings-section">
-        <h2>Themes</h2>
-        <div class="theme-grid" id="themeGrid"></div>
-      </div>
-
-      <div class="settings-section">
-        <h2>Playback</h2>
-        <div class="setting-row">
-          <div><strong>Player</strong><p>Use PyFlix's built-in player or your system's default</p></div>
-          <div class="segmented" id="playerModeToggle">
-            <div class="seg-slider"></div>
-            <button class="seg active" data-value="inbuilt">PyFlix Player</button>
-            <button class="seg" data-value="system">System Default</button>
-          </div>
+      <div class="settings-section connection-settings">
+        <h2>Services</h2>
+        <p class="settings-section-intro">PyFlix manages these local credentials automatically. Use the connection test to check service availability.</p>
+        <div class="connection-grid">
+          <label class="connection-field"><span>Jackett address</span><input id="jackettUrl" type="url" autocomplete="url" placeholder="Managed by PyFlix" disabled></label>
+          <label class="connection-field"><span>Jackett API key</span><input id="jackettApiKey" type="password" autocomplete="off" placeholder="Managed by PyFlix" disabled></label>
+          <label class="connection-field"><span>qBittorrent Web UI address</span><input id="qbHost" type="url" autocomplete="url" placeholder="Managed by PyFlix" disabled></label>
+          <label class="connection-field"><span>qBittorrent username</span><input id="qbUsername" type="text" autocomplete="off" placeholder="Managed by PyFlix" disabled></label>
+          <label class="connection-field"><span>qBittorrent password</span><input id="qbPassword" type="password" autocomplete="off" placeholder="Managed by PyFlix" disabled></label>
+        </div>
+        <div class="connection-actions">
+          <button id="saveConnectionsBtn" class="btn-primary" type="button" disabled>Save connections</button>
+          <button id="testConnectionsBtn" class="btn-outline" type="button">Test connections</button>
+          <span id="connectionsStatus" class="connections-status" role="status" aria-live="polite"></span>
         </div>
       </div>
 
       <div class="settings-section">
         <h2>Downloads</h2>
         <div class="setting-row">
-          <div><strong>Sequential downloading</strong><p>Download pieces in order, one at a time</p></div>
+          <div><strong>Sequential downloading</strong><p>Download files in order.</p></div>
           <label class="switch"><input type="checkbox" data-setting="sequentialDownloading"><span></span></label>
         </div>
         <div class="setting-row">
-          <div><strong>Seed after completion</strong><p>Continue uploading to the swarm after a download finishes</p></div>
+          <div><strong>Seed after completion</strong><p>Continue uploading after file downloads finish</p></div>
           <label class="switch"><input type="checkbox" data-setting="seedAfterCompletion"><span></span></label>
+        </div>
+        <div class="setting-row setting-row-folder">
+          <div><strong>Download folder</strong><p>Choose a folder accessible to qBittorrent</p></div>
+          <div class="download-folder-control">
+            <input id="downloadPath" type="text" readonly placeholder="Use qBittorrent default" aria-label="Download folder path" />
+            <button class="btn-outline" id="chooseDownloadFolderBtn" type="button">Choose folder</button>
+            <button class="btn-outline" id="resetDownloadFolderBtn" type="button">Default</button>
+          </div>
         </div>
         <div class="setting-row">
           <div><strong>Desktop notifications</strong><p>Show a system notification when a download completes</p></div>
           <label class="switch"><input type="checkbox" data-setting="desktopNotifications"><span></span></label>
-        </div>
-        <div class="setting-row">
-          <div><strong>Default quality</strong><p>Preferred resolution when multiple sources are available</p></div>
-          <select data-setting="defaultQuality">
-            <option value="">Any</option>
-            <option value="2160p">4K · 2160p</option>
-            <option value="1080p">1080p</option>
-            <option value="720p">720p</option>
-            <option value="480p">480p</option>
-          </select>
         </div>
       </div>
 
@@ -165,14 +220,21 @@
         </div>
         <div class="setting-row">
           <div><strong>Subtitle language</strong><p>Preferred language for automatic subtitle downloads</p></div>
-          <select data-setting="subtitleLanguage">
-            <option value="en">English</option>
-            <option value="es">Spanish</option>
-            <option value="fr">French</option>
-            <option value="de">German</option>
-            <option value="pt">Portuguese</option>
-            <option value="ja">Japanese</option>
-          </select>
+          <div class="custom-select settings-select" data-custom-select>
+            <select id="subtitleLanguage" class="custom-select-native" data-setting="subtitleLanguage" aria-label="Subtitle language">
+              <option value="en">English</option>
+              <option value="es">Spanish</option>
+              <option value="fr">French</option>
+              <option value="de">German</option>
+              <option value="pt">Portuguese</option>
+              <option value="ja">Japanese</option>
+            </select>
+            <button class="custom-select-trigger liquid-glass-surface" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Subtitle language">
+              <span class="custom-select-value"></span>
+              <svg class="custom-select-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg>
+            </button>
+            <div class="custom-select-menu liquid-glass-surface" role="listbox" aria-label="Subtitle language" hidden></div>
+          </div>
         </div>
       </div>
 
@@ -188,108 +250,32 @@
         </div>
       </div>
 
-      <div class="settings-section">
-        <h2>Advanced</h2>
-        <div class="setting-row">
-          <div><strong>Backend URL</strong><p>Address of your local PyFlix backend</p></div>
-          <input id="backendUrl" spellcheck="false" value="http://127.0.0.1:8000/api" disabled />
-        </div>
-      </div>
-
-      <button class="btn-primary btn-save" id="saveSettingsBtn">Save Changes</button>
-      <div id="saveToast" class="save-toast hidden">Saved</div>
     </section>
 
   </main>
 
-  <!-- PLAYER OVERLAY -->
-  <div id="playerOverlay" class="player-overlay hidden">
-    <video id="videoEl"></video>
-
-    <div class="player-controls" id="playerControls">
-      <div class="player-top">
-        <span id="playerTitle"></span>
-        <button id="playerClose" title="Close (Esc)">
-            <img src="icons/icons8-close-96.png" class="rail-icons">
-        </button>
-      </div>
-
-      <div class="player-center-hint" id="playerCenterHint"></div>
-
-      <div class="player-bottom">
-        <input type="range" id="seekBar" class="seek-bar" min="0" max="100" value="0" step="0.1" />
-        <div class="player-row">
-          <button id="btnPrev" title="Previous (B)">
-              <img src="icons/icons8-skip-to-start-64.png" class="rail-icons">
-          </button>
-          <button id="btnSkipBack" title="-10s (←)">
-              <img src="icons/icons8-rewind-64.png" class="rail-icons">
-          </button>
-          <button id="btnPlayPause" title="Play/Pause (Space)">
-              <img src="icons/icons8-pause-64.png" class="rail-icons">
-          </button>
-          <button id="btnSkipFwd" title="+10s (→)">
-              <img src="icons/icons8-fast-forward-64.png" class="rail-icons">
-          </button>
-          <button id="btnNext" title="Next (N)">
-              <img src="icons/icons8-end-64.png" class="rail-icons">
-          </button>
-
-          <span class="time-display" id="timeDisplay">0:00 / 0:00</span>
-
-          <div class="player-spacer"></div>
-
-          <button id="btnSubtitle" title="Toggle subtitles (C)">
-              <img src="icons/icons8-cc-50.png" class="rail-icons">
-          </button>
-          <div class="subtitle-delay" title="Subtitle delay ([ ])">
-            <span id="subDelayDisplay">0ms</span>
-          </div>
-          <button id="btnVolume" title="Mute (M)">
-              <img src="icons/icons8-voice-64.png" class="rail-icons">
-          </button>
-          <input type="range" id="volumeBar" min="0" max="100" value="100" />
-          <select id="speedSelect" title="Playback speed">
-            <option value="0.5">0.5x</option>
-            <option value="0.75">0.75x</option>
-            <option value="1" selected>1x</option>
-            <option value="1.25">1.25x</option>
-            <option value="1.5">1.5x</option>
-            <option value="2">2x</option>
-          </select>
-          <button id="btnPip" title="Picture-in-Picture (Shift+P)">
-              <img src="icons/icons8-picture-in-picture-alternative-96.png" class="rail-icons">
-          </button>
-          <button id="btnFullscreen" title="Fullscreen (F)">
-              <img src="icons/icons8-fullscreen-96.png" class="rail-icons">
-          </button>
-          <button id="btnShortcuts" title="Keyboard shortcuts (?)">
-              <img src="icons/icons8-question-mark-64.png" class="rail-icons">
-          </button>
-        </div>
-      </div>
+</div>
+<svg class="visual-effects-defs" aria-hidden="true" focusable="false" width="0" height="0">
+  <filter id="liquid-glass-refraction" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.018 0.032" numOctaves="1" seed="8" result="glass-ripple" />
+    <feDisplacementMap in="SourceGraphic" in2="glass-ripple" scale="5" xChannelSelector="R" yChannelSelector="G" />
+  </filter>
+</svg>
+<div id="appDialogBackdrop" class="app-dialog-backdrop hidden">
+  <section id="appDialog" class="app-dialog liquid-glass-surface" role="alertdialog" aria-modal="true" aria-labelledby="appDialogTitle" aria-describedby="appDialogMessage">
+    <div class="app-dialog-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
     </div>
-
-    <div id="shortcutsOverlay" class="shortcuts-overlay hidden">
-      <h3>Keyboard shortcuts</h3>
-      <div class="shortcuts-grid">
-        <span>Space</span><span>Play / Pause</span>
-        <span>← / →</span><span>Seek -10s / +10s</span>
-        <span>↑ / ↓</span><span>Volume +5% / -5%</span>
-        <span>F</span><span>Fullscreen</span>
-        <span>M</span><span>Mute</span>
-        <span>C</span><span>Toggle subtitles</span>
-        <span>[ / ]</span><span>Subtitle delay -100ms / +100ms</span>
-        <span>N / B</span><span>Next / Previous track</span>
-        <span>Shift+P</span><span>Picture-in-Picture</span>
-        <span>Esc</span><span>Close player</span>
-        <span>?</span><span>Toggle this panel</span>
-      </div>
+    <div class="app-dialog-copy">
+      <h2 id="appDialogTitle">PyFlix</h2>
+      <p id="appDialogMessage"></p>
     </div>
-  </div>
-
+    <div class="app-dialog-actions">
+      <button id="appDialogCancel" class="btn-outline hidden" type="button">Cancel</button>
+      <button id="appDialogPrimary" class="btn-primary" type="button">Got it</button>
+    </div>
+  </section>
 </div>
 <script src="renderer.js"></script>
-<script src="player.js"></script>
 </body>
 </html>

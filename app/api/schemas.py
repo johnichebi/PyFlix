@@ -17,6 +17,8 @@ class DownloadRequest(BaseModel):
     episode: Optional[int] = None
     fetch_subtitles: bool= True
     subtitle_language: str = "en"
+    sequential_download: bool = True
+    seed_after_completion: bool = False
     tmdb_id: Optional[int] = None
     size_gb: Optional[float] = None
 

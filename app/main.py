@@ -34,12 +34,18 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:*", "app://*"],
+    allow_origins=[],
+    allow_origin_regex=r"^(null|file://|app://.*|http://localhost(?::\d+)?|http://127\.0\.0\.1(?::\d+)?)$",
     allow_methods=["*"],
     allow_headers=["*"]
 )
 
 app.include_router(router, prefix="/api")
+
+
+@app.get("/health", include_in_schema=False)
+async def health():
+    return {"status": "ok", "service": "pyflix"}
 
 if __name__ == "__main__":
     import uvicorn

@@ -1,5 +1,3 @@
-"""Profile the real search pipeline and optionally each configured Jackett indexer."""
-
 import argparse
 import asyncio
 import json

@@ -1,5 +1,3 @@
-"""Shared search pipeline for JSON and incremental desktop responses."""
-
 import asyncio
 import re
 from contextlib import aclosing

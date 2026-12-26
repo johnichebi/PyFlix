@@ -1,6 +1,8 @@
 from functools import lru_cache
 from pydantic_settings import BaseSettings
+import json
 import os
+from pathlib import Path
 
 class Settings(BaseSettings):
     GROQ_API_KEY: str
@@ -9,7 +11,7 @@ class Settings(BaseSettings):
     TMDB_API_KEY: str
     OPENSUBTITLES_API_KEY: str = ""
     JACKETT_URL: str = "http://localhost:9117"
-    JACKETT_API_KEY: str
+    JACKETT_API_KEY: str = ""
     QB_HOST: str = "http://localhost:8080"
     QB_USERNAME: str = "admin"
     QB_PASSWORD: str = "adminadmin"
@@ -32,3 +34,22 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     return Settings()
 settings = get_settings()
+
+
+def _user_config_path() -> Path:
+    root = os.environ.get("LOCALAPPDATA") or str(Path.home() / ".config")
+    return Path(root) / "PyFlix" / "connections.json"
+
+
+def load_user_connections() -> None:
+    try:
+        values = json.loads(_user_config_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    for key in ("JACKETT_URL", "JACKETT_API_KEY", "QB_HOST", "QB_USERNAME", "QB_PASSWORD"):
+        value = values.get(key)
+        if isinstance(value, str) and value.strip():
+            setattr(settings, key, value.strip())
+
+
+load_user_connections()

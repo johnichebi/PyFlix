@@ -13,7 +13,8 @@ def get_client()-> qbittorrentapi.Client:
     client = qbittorrentapi.Client(
         host=settings.QB_HOST,
         username=settings.QB_USERNAME,
-        password=settings.QB_PASSWORD
+        password=settings.QB_PASSWORD,
+        REQUESTS_ARGS={"timeout": 2.0},
     )
     try:
         with timed_stage("qbittorrent.login"):
@@ -22,7 +23,12 @@ def get_client()-> qbittorrentapi.Client:
         raise QBittorrentUnavailable(f"Can't reach qBittorrent at {settings.QB_HOST}") from e
     return client
 
-def add_torrent(torrent_result: dict, save_path: str = None) -> dict:
+def add_torrent(
+    torrent_result: dict,
+    save_path: str = None,
+    sequential_download: bool = True,
+    seed_after_completion: bool = False,
+) -> dict:
     client = get_client()
 
     url = torrent_result.get('magnet') or torrent_result.get('link')
@@ -31,7 +37,16 @@ def add_torrent(torrent_result: dict, save_path: str = None) -> dict:
         return {"success": False, "message": "No magnet or link available"}
 
     try:
-        result = client.torrents_add(urls=url, save_path=save_path)
+        add_options = {
+            "urls": url,
+            "save_path": save_path,
+            "is_sequential_download": sequential_download,
+            "ratio_limit": -1 if seed_after_completion else 0,
+            "seeding_time_limit": -1 if seed_after_completion else 0,
+            "inactive_seeding_time_limit": -1 if seed_after_completion else 0,
+            "share_limit_action": "Stop",
+        }
+        result = client.torrents_add(**add_options)
         if hasattr(result, 'pending_count'):
             success = (result.pending_count + result.success_count) > 0 and result.failure_count == 0
         else:
@@ -194,6 +209,24 @@ def get_torrent_status(torrent_hash: str) -> dict | None:
     finally:
         client.auth_log_out()
 
+
+def set_torrent_paused(torrent_hash: str, paused: bool) -> None:
+    if not torrent_hash:
+        raise ValueError('Torrent hash is required')
+    client = get_client()
+    try:
+        # qBittorrent 5 renamed pause/resume to stop/start. Recent
+        # qbittorrent-api releases select the right endpoint from the
+        # detected Web API version; older releases only expose pause/resume.
+        action_name = 'torrents_stop' if paused else 'torrents_start'
+        fallback_name = 'torrents_pause' if paused else 'torrents_resume'
+        action = getattr(client, action_name, None) or getattr(client, fallback_name, None)
+        if action is None:
+            raise QBittorrentUnavailable('This qbittorrent-api version does not support pausing or resuming torrents')
+        action(torrent_hashes=torrent_hash)
+    finally:
+        client.auth_log_out()
+
 def remove_torrent(torrent_hash: str, delete_files: bool = True) -> None:
     if not torrent_hash:
         return
@@ -223,7 +256,12 @@ def is_qbittorrent_connected() -> bool:
     finally:
         client.auth_log_out()
 
-def add_torrent_simple(candidate: dict, save_path: str = None) -> dict:
+def add_torrent_simple(
+    candidate: dict,
+    save_path: str = None,
+    sequential_download: bool = True,
+    seed_after_completion: bool = False,
+) -> dict:
     magnet = candidate.get("magnet")
     link = candidate.get("link")
     title = candidate.get("title", "")
@@ -243,7 +281,12 @@ def add_torrent_simple(candidate: dict, save_path: str = None) -> dict:
         }
  
     before_add = time.time()
-    add_result = add_torrent({"magnet": magnet, "link": link}, save_path=save_path)
+    add_result = add_torrent(
+        {"magnet": magnet, "link": link},
+        save_path=save_path,
+        sequential_download=sequential_download,
+        seed_after_completion=seed_after_completion,
+    )
     if not add_result["success"]:
         return add_result
  

@@ -18,14 +18,47 @@ from app.services.tmdb import (
     clear_caches as clear_tmdb_cache,
     get_trending, get_popular, get_recommendations
 )
-from app.services.jackett import clear_cache as clear_jackett_cache
+from app.services.jackett import clear_cache as clear_jackett_cache, configured_indexers
+from app.config import settings
 from app.services.qbittorrent import (
     get_torrent_by_name, get_torrent_hash_from_magnet, QBittorrentUnavailable,
-    get_torrent_status, add_torrent_simple, get_torrent_main_file, remove_torrent
+    get_torrent_status, add_torrent_simple, get_torrent_main_file, remove_torrent,
+    set_torrent_paused
 )
 
 
 router = APIRouter()
+
+
+@router.get("/settings/connections")
+async def get_connection_settings():
+    return {
+        "jackett_url": settings.JACKETT_URL,
+        "jackett_api_key_configured": bool(settings.JACKETT_API_KEY),
+        "qb_host": settings.QB_HOST,
+        "qb_username": settings.QB_USERNAME,
+        "qb_password_configured": bool(settings.QB_PASSWORD),
+    }
+
+
+@router.post("/settings/connections/test")
+async def test_connection_settings():
+    jackett_ok = False
+    qb_ok = False
+    errors = {}
+    try:
+        await asyncio.wait_for(configured_indexers(), timeout=8)
+        jackett_ok = True
+    except Exception as exc:
+        errors["jackett"] = str(exc) or type(exc).__name__
+    try:
+        from app.services.qbittorrent import get_client
+        client = await asyncio.to_thread(get_client)
+        await asyncio.to_thread(client.auth_log_out)
+        qb_ok = True
+    except Exception as exc:
+        errors["qbittorrent"] = str(exc) or type(exc).__name__
+    return {"jackett": jackett_ok, "qbittorrent": qb_ok, "errors": errors}
 
 
 @router.post("/search", response_model=SearchResponse)
@@ -93,7 +126,13 @@ async def download_torrent(request: DownloadRequest):
 
     try:
         # result = add_torrent_with_fallback(candidates, save_path=request.save_path)
-        result = await asyncio.to_thread(add_torrent_simple, candidates, save_path=request.save_path)
+        result = await asyncio.to_thread(
+            add_torrent_simple,
+            candidates,
+            save_path=request.save_path,
+            sequential_download=request.sequential_download,
+            seed_after_completion=request.seed_after_completion,
+        )
     except QBittorrentUnavailable as e:
         raise HTTPException(status_code=503, detail=str(e))
 
@@ -146,6 +185,20 @@ async def get_status(torrent_hash: str = None, title: str = None):
 
     return TorrentStatus(**status)
 
+
+@router.post("/torrent/pause")
+async def set_torrent_pause(torrent_hash: str, paused: bool):
+    if not torrent_hash:
+        raise HTTPException(status_code=400, detail="Torrent hash is required")
+    try:
+        await asyncio.to_thread(set_torrent_paused, torrent_hash, paused)
+    except QBittorrentUnavailable as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Could not update torrent state: {e}")
+    download_lookup.invalidate()
+    return {"success": True, "paused": paused}
+
 _TERMINAL_STATES = {"stalledUP", "uploading", "pausedUP", "queuedUP", "forcedUP"}
 
 @router.websocket("/ws/status")
@@ -174,7 +227,7 @@ async def websocket_torrent_status(websocket: WebSocket, torrent_hash: str= None
             if status["state"] in _TERMINAL_STATES and status["progress"] >= 100:
                 break
             
-            await asyncio.sleep(2)
+            await asyncio.sleep(1)
     except WebSocketDisconnect:
         pass
     except (ConnectionError, OSError) as e:

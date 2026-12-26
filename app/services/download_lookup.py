@@ -1,5 +1,3 @@
-"""Short-lived, shared snapshots for non-blocking duplicate checks."""
-
 import asyncio
 import logging
 from time import monotonic
