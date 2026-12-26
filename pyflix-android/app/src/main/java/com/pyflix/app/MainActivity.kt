@@ -252,6 +252,9 @@ private fun PyFlixRoot() {
                         overlayStack.clear()
                         tab = Tab.Settings
                     },
+                    onOpenBrowser = { url, title ->
+                        pushOverlay(OverlayRoute.Browser(url, title))
+                    },
                     onAddDownloads = { entries, goDownloads ->
                         addDownloads(entries)
                         if (goDownloads) {
@@ -770,6 +773,9 @@ private fun MovieDetailScreen(
     var loading by remember { mutableStateOf(true) }
     var relLoading by remember { mutableStateOf(true) }
     var qualityFilter by remember { mutableStateOf("All") }
+    var movieBoxStatus by remember { mutableStateOf<String?>(null) }
+    var movieBoxLoading by remember { mutableStateOf(false) }
+    val movieScope = rememberCoroutineScope()
 
     LaunchedEffect(id, api) {
         loading = true
@@ -846,7 +852,10 @@ private fun MovieDetailScreen(
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Button(onClick = {
                     val best = releases.firstOrNull()
                     onAddDownloads(
@@ -874,6 +883,38 @@ private fun MovieDetailScreen(
                 OutlinedButton(onClick = { onToggleBookmark(d.item) }) {
                     Text(if (bookmarked) "Bookmarked" else "Bookmark")
                 }
+                if (MovieBoxBridge.isAvailable) {
+                    OutlinedButton(
+                        enabled = !movieBoxLoading,
+                        onClick = {
+                            movieScope.launch {
+                                movieBoxLoading = true
+                                movieBoxStatus = "Querying MovieBox native bridge..."
+                                val json = MovieBoxBridge.searchJson("moviebox", d.item.title, 1)
+                                movieBoxStatus = if (json == null) {
+                                    "MovieBox bridge returned no response."
+                                } else {
+                                    runCatching {
+                                        val obj = org.json.JSONObject(json)
+                                        if (obj.optBoolean("ok")) {
+                                            val count = obj.optJSONArray("items")?.length() ?: 0
+                                            "MovieBox native bridge found $count match(es)."
+                                        } else {
+                                            "MovieBox error: ${obj.optString("error")}"
+                                        }
+                                    }.getOrElse { "MovieBox response received." }
+                                }
+                                movieBoxLoading = false
+                            }
+                        }
+                    ) {
+                        Text(if (movieBoxLoading) "Searching..." else "MovieBox Native")
+                    }
+                }
+            }
+            if (!movieBoxStatus.isNullOrBlank()) {
+                Spacer(Modifier.height(8.dp))
+                NoticeCard(movieBoxStatus!!)
             }
         }
 
@@ -958,6 +999,7 @@ private fun AnimeDetailScreen(
     onToggleBookmark: (MediaItem) -> Unit,
     onOpenGenre: (String, String) -> Unit,
     onManageExtensions: () -> Unit,
+    onOpenBrowser: (String, String) -> Unit,
     onAddDownloads: (List<QueuedDownload>, Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -971,6 +1013,11 @@ private fun AnimeDetailScreen(
     val selectedEps = remember { mutableStateListOf<Int>() }
     var loading by remember { mutableStateOf(true) }
     var relLoading by remember { mutableStateOf(true) }
+    var qjsLoading by remember { mutableStateOf(false) }
+    var qjsStatus by remember { mutableStateOf<String?>(null) }
+    var qjsBrowserUrl by remember { mutableStateOf<String?>(null) }
+    val qjsDirectLinks = remember { mutableStateListOf<com.pyflix.app.extensions.JsStreamLink>() }
+    val qjsTorrents = remember { mutableStateListOf<com.pyflix.app.extensions.JsTorrentResult>() }
 
     fun fetchReleasesFor(title: String, ep: Int?) {
         scope.launch {
@@ -1080,6 +1127,154 @@ private fun AnimeDetailScreen(
                         onClick = { sourceId = ext.id },
                         label = { Text(if (enabledExtIds.contains(ext.id)) ext.name else "${ext.name} (off)") }
                     )
+                }
+            }
+            val selectedExt = exts.find { it.id == sourceId }
+            if (selectedExt != null) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        enabled = !qjsLoading,
+                        onClick = {
+                            scope.launch {
+                                qjsLoading = true
+                                qjsStatus = "Running ${selectedExt.name} in QuickJS..."
+                                qjsBrowserUrl = null
+                                qjsDirectLinks.clear()
+                                qjsTorrents.clear()
+                                val targetEp = activeEp ?: selectedEps.firstOrNull() ?: 1
+                                if (selectedExt.id == "nyaa") {
+                                    val res = SenpwaiQuickJsRuntime.searchTorrents(selectedExt, "${d.item.title} %02d".format(targetEp))
+                                    res.fold(
+                                        onSuccess = { list ->
+                                            qjsTorrents.addAll(list.take(8))
+                                            qjsStatus = if (list.isEmpty()) "${selectedExt.name} returned 0 torrents." else "${selectedExt.name} found ${list.size} torrent(s) locally."
+                                        },
+                                        onFailure = { err ->
+                                            qjsStatus = "QuickJS (${selectedExt.name}): ${err.message}"
+                                            qjsBrowserUrl = "https://nyaa.si/?q=${android.net.Uri.encode(d.item.title)}"
+                                        }
+                                    )
+                                } else {
+                                    val searchRes = SenpwaiQuickJsRuntime.search(selectedExt, d.item.title)
+                                    searchRes.fold(
+                                        onSuccess = { matches ->
+                                            val best = matches.firstOrNull()
+                                            if (best == null) {
+                                                qjsStatus = "${selectedExt.name}: no matching anime found."
+                                            } else {
+                                                val epsRes = SenpwaiQuickJsRuntime.episodes(selectedExt, best.rawJson)
+                                                epsRes.fold(
+                                                    onSuccess = { eps ->
+                                                        val epMatch = eps.find { it.number.toInt() == targetEp } ?: eps.firstOrNull()
+                                                        if (epMatch == null) {
+                                                            qjsStatus = "${selectedExt.name}: no episodes listed for ${best.title}."
+                                                        } else {
+                                                            val linkRes = SenpwaiQuickJsRuntime.links(selectedExt, best.rawJson, epMatch.rawJson)
+                                                            linkRes.fold(
+                                                                onSuccess = { list ->
+                                                                    qjsDirectLinks.addAll(list)
+                                                                    qjsStatus = "${selectedExt.name}: ${list.size} link(s) for Ep ${epMatch.number.toInt()}."
+                                                                },
+                                                                onFailure = { err ->
+                                                                    qjsStatus = "QuickJS links error: ${err.message}"
+                                                                }
+                                                            )
+                                                        }
+                                                    },
+                                                    onFailure = { err ->
+                                                        qjsStatus = "QuickJS episodes error: ${err.message}"
+                                                    }
+                                                )
+                                            }
+                                        },
+                                        onFailure = { err ->
+                                            qjsStatus = "QuickJS (${selectedExt.name}): ${err.message}"
+                                            if (selectedExt.id == "animeheaven") qjsBrowserUrl = "https://animeheaven.me"
+                                            else if (selectedExt.id == "animepahe") qjsBrowserUrl = "https://animepahe.ru"
+                                            else if (selectedExt.id == "tokyoinsider") qjsBrowserUrl = "https://www.tokyoinsider.com"
+                                        }
+                                    )
+                                }
+                                qjsLoading = false
+                            }
+                        }
+                    ) {
+                        Text(if (qjsLoading) "Running QuickJS..." else "Fetch via ${selectedExt.name}")
+                    }
+                    if (qjsBrowserUrl != null) {
+                        OutlinedButton(onClick = { onOpenBrowser(qjsBrowserUrl!!, selectedExt.name) }) {
+                            Text("Open in Browser")
+                        }
+                    }
+                }
+                if (!qjsStatus.isNullOrBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(qjsStatus!!, color = TextDim, style = MaterialTheme.typography.bodySmall)
+                }
+                if (qjsDirectLinks.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    qjsDirectLinks.forEach { link ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(SurfaceDark)
+                                .border(1.dp, BorderDark, RoundedCornerShape(10.dp))
+                                .padding(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(link.fileName ?: "${selectedExt.name} (${link.id})", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val meta = listOfNotNull(link.resolution?.let { "${it}p" }, link.audio).joinToString(" · ")
+                                if (meta.isNotBlank()) Text(meta, color = TextDim, style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (link.url != null) {
+                                Button(onClick = {
+                                    val dl = PyFlixDownloader(context)
+                                    val enq = dl.enqueue(link.url, link.fileName ?: d.item.title)
+                                    if (enq != null) Toast.makeText(context, "Downloading to Downloads/PyFlix", Toast.LENGTH_SHORT).show()
+                                    else openExternal(context, link.url)
+                                }) { Text("Download") }
+                            }
+                        }
+                    }
+                }
+                if (qjsTorrents.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    qjsTorrents.forEach { t ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(SurfaceDark)
+                                .border(1.dp, BorderDark, RoundedCornerShape(10.dp))
+                                .padding(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(t.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text("${t.seeders} seeders", color = TextDim, style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (t.magnet != null) {
+                                Button(onClick = {
+                                    val ok = PyFlixTorrentEngine.startMagnet(context, "qjs:${t.title.hashCode()}", t.magnet)
+                                    if (ok) Toast.makeText(context, "Downloading in-app to Downloads/PyFlix", Toast.LENGTH_SHORT).show()
+                                    else openExternal(context, t.magnet)
+                                }) { Text("In-App") }
+                            } else {
+                                OutlinedButton(onClick = { openExternal(context, t.torrentUrl) }) { Text(".torrent") }
+                            }
+                        }
+                    }
                 }
             }
         }
