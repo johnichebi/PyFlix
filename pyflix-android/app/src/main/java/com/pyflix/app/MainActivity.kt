@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.pyflix.app.data.*
+import com.pyflix.app.ui.BrowserScreen
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -67,6 +68,7 @@ private sealed interface OverlayRoute {
     data class Movie(val id: String) : OverlayRoute
     data class Anime(val id: String) : OverlayRoute
     data class Genre(val def: GenreDef) : OverlayRoute
+    data class Browser(val url: String, val title: String) : OverlayRoute
 }
 
 class MainActivity : ComponentActivity() {
@@ -265,6 +267,12 @@ private fun PyFlixRoot() {
                     onOpenMedia = ::openMedia
                 )
 
+                is OverlayRoute.Browser -> BrowserScreen(
+                    initialUrl = top.url,
+                    title = top.title,
+                    onClose = ::popOverlay
+                )
+
                 null -> when (tab) {
                     Tab.Home -> HomeScreen(
                         api = api,
@@ -298,6 +306,7 @@ private fun PyFlixRoot() {
                         apiBase = apiBase,
                         enabledIds = enabledExts.toSet(),
                         onToggleExt = ::toggleExt,
+                        onOpenBrowser = { url, title -> pushOverlay(OverlayRoute.Browser(url, title)) },
                         onApiBaseChange = { next ->
                             apiBase = next
                             store.saveApiBase(next)
@@ -1292,25 +1301,22 @@ private fun DownloadsScreen(
     onClearAll: () -> Unit
 ) {
     val context = LocalContext.current
-    val progressMap = remember { mutableStateMapOf<String, Float>() }
+    val downloader = remember { PyFlixDownloader(context) }
+    val activeIds = remember { mutableStateMapOf<String, Long>() }
+    val snapshots = remember { mutableStateMapOf<String, DownloadSnapshot>() }
 
-    LaunchedEffect(items.size) {
-        items.forEach { item ->
-            if (!progressMap.containsKey(item.id)) {
-                progressMap[item.id] = if (item.status == "ready") 1f else 0.15f
-            }
-        }
-    }
-
-    LaunchedEffect(items.toList()) {
-        while (items.any { (progressMap[it.id] ?: 0f) < 1f }) {
-            kotlinx.coroutines.delay(450)
-            items.forEach { item ->
-                val cur = progressMap[item.id] ?: 0f
-                if (cur < 1f) {
-                    progressMap[item.id] = (cur + 0.12f).coerceAtMost(1f)
+    // Poll real DownloadManager byte progress only while active system downloads exist.
+    LaunchedEffect(activeIds.size) {
+        while (activeIds.isNotEmpty()) {
+            activeIds.entries.toList().forEach { (itemId, dlId) ->
+                downloader.query(dlId)?.let { snap ->
+                    snapshots[itemId] = snap
+                    if (snap.status == "Completed" || snap.status == "Failed") {
+                        activeIds.remove(itemId)
+                    }
                 }
             }
+            kotlinx.coroutines.delay(700)
         }
     }
 
@@ -1358,32 +1364,53 @@ private fun DownloadsScreen(
                                     .clip(RoundedCornerShape(8.dp))
                             )
                         }
+                        val snap = snapshots[item.id]
                         Column(modifier = Modifier.weight(1f)) {
                             Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            val meta = listOfNotNull(item.kind, item.source, item.quality, item.size, item.status).joinToString(" · ")
+                            val statusText = snap?.status ?: if (item.magnetUrl != null || item.torrentUrl != null) "Link ready" else "Needs link"
+                            val meta = listOfNotNull(item.kind, item.source, item.quality, item.size, statusText).joinToString(" · ")
                             Text(meta, color = TextDim, style = MaterialTheme.typography.bodySmall)
                         }
-                        val pct = ((progressMap[item.id] ?: if (item.status == "ready") 1f else 0f) * 100).toInt()
-                        Text("$pct%", fontWeight = FontWeight.Bold)
+                        if (snap != null) {
+                            Text("${snap.progressPercent}%", fontWeight = FontWeight.Bold)
+                        }
                     }
-                    val pctFloat = progressMap[item.id] ?: if (item.status == "ready") 1f else 0f
-                    LinearProgressIndicator(
-                        progress = { pctFloat },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(999.dp)),
-                        color = if (pctFloat >= 1f) Color(0xFF22C55E) else Color(0xFFF59E0B),
-                        trackColor = Color(0xFF1F1F1F)
-                    )
+                    if (snap != null) {
+                        val pctFloat = (snap.progressPercent / 100f).coerceIn(0f, 1f)
+                        LinearProgressIndicator(
+                            progress = { pctFloat },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = when (snap.status) {
+                                "Completed" -> Color(0xFF22C55E)
+                                "Failed" -> Color(0xFFEF4444)
+                                else -> Color(0xFFF59E0B)
+                            },
+                            trackColor = Color(0xFF1F1F1F)
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (item.torrentUrl != null) {
-                            Button(onClick = { openExternal(context, item.torrentUrl) }) { Text(".torrent") }
+                            Button(onClick = {
+                                val id = downloader.enqueue(item.torrentUrl, item.title)
+                                if (id != null) {
+                                    activeIds[item.id] = id
+                                    Toast.makeText(context, "Downloading to Downloads/PyFlix", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    openExternal(context, item.torrentUrl)
+                                }
+                            }) { Text(".torrent") }
                         }
                         if (item.magnetUrl != null) {
                             OutlinedButton(onClick = { openExternal(context, item.magnetUrl) }) { Text("Magnet") }
                         }
-                        OutlinedButton(onClick = { onRemove(item.id) }) { Text("Remove") }
+                        OutlinedButton(onClick = {
+                            activeIds.remove(item.id)
+                            snapshots.remove(item.id)
+                            onRemove(item.id)
+                        }) { Text("Remove") }
                     }
                 }
             }
@@ -1430,6 +1457,7 @@ private fun SettingsScreen(
     apiBase: String,
     enabledIds: Set<String>,
     onToggleExt: (String) -> Unit,
+    onOpenBrowser: (String, String) -> Unit,
     onApiBaseChange: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -1465,6 +1493,10 @@ private fun SettingsScreen(
             Spacer(Modifier.height(8.dp))
             Button(onClick = { onApiBaseChange(input.trim()) }) {
                 Text("Save URL")
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = { onOpenBrowser(apiBase, "PyFlix Web") }) {
+                Text("Open WebView Browser")
             }
         }
         item {
