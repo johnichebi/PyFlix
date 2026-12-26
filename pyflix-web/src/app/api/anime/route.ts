@@ -102,7 +102,11 @@ async function enrichFromKitsu(item: MediaItem): Promise<MediaItem> {
 async function queryAniList<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
   const res = await fetch(ANILIST, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'User-Agent': 'PyFlix/2.0'
+    },
     body: JSON.stringify({ query, variables }),
     next: { revalidate: 1800 }
   });
@@ -110,6 +114,95 @@ async function queryAniList<T>(query: string, variables?: Record<string, unknown
   const payload = (await res.json()) as { data?: T };
   if (!payload.data) throw new Error('Empty AniList response');
   return payload.data;
+}
+
+type KitsuAnime = {
+  id: string;
+  attributes?: {
+    canonicalTitle?: string;
+    titles?: { en?: string; en_jp?: string };
+    startDate?: string;
+    averageRating?: string;
+    synopsis?: string;
+    subtype?: string;
+    episodeCount?: number | null;
+    status?: string;
+    posterImage?: { large?: string; medium?: string; original?: string };
+  };
+};
+
+function mapKitsu(k: KitsuAnime): MediaItem {
+  const a = k.attributes || {};
+  const yearMatch = String(a.startDate || '').match(/\d{4}/);
+  const ratingNum = a.averageRating ? Number(a.averageRating) : NaN;
+  return {
+    id: `kitsu-${k.id}`,
+    kind: 'anime',
+    title: a.titles?.en || a.canonicalTitle || a.titles?.en_jp || 'Untitled',
+    year: yearMatch ? yearMatch[0] : null,
+    rating: Number.isFinite(ratingNum) && ratingNum > 0 ? (ratingNum / 10).toFixed(1) : null,
+    posterUrl: a.posterImage?.large || a.posterImage?.original || a.posterImage?.medium || null,
+    overview: (a.synopsis || '').trim(),
+    format: (a.subtype || 'TV').toUpperCase(),
+    episodes: a.episodeCount ?? null
+  };
+}
+
+async function fetchKitsuList(opts: {
+  q?: string;
+  genre?: string;
+  tag?: string;
+  format?: string;
+  sort?: string;
+  limit: number;
+}): Promise<MediaItem[]> {
+  const params = new URLSearchParams();
+  params.set('page[limit]', String(Math.min(20, opts.limit)));
+  if (opts.q) {
+    params.set('filter[text]', opts.q);
+  } else if (opts.genre || opts.tag) {
+    params.set('filter[categories]', (opts.genre || opts.tag || '').toLowerCase().replace(/\s+/g, '-'));
+  }
+  if (opts.format === 'MOVIE') {
+    params.set('filter[subtype]', 'movie');
+  } else if (opts.format === 'TV') {
+    params.set('filter[subtype]', 'TV');
+  }
+  if (!opts.q) {
+    if (opts.sort === 'SCORE_DESC') params.set('sort', '-averageRating');
+    else if (opts.sort === 'TRENDING_DESC') params.set('sort', 'popularityRank');
+    else params.set('sort', '-userCount');
+  }
+  const res = await fetch(`https://kitsu.io/api/edge/anime?${params.toString()}`, {
+    headers: { Accept: 'application/vnd.api+json', 'User-Agent': 'PyFlix/2.0' },
+    next: { revalidate: 1800 }
+  });
+  if (!res.ok) return [];
+  const json = (await res.json()) as { data?: KitsuAnime[] };
+  return (json.data || []).map(mapKitsu).filter((x) => x.posterUrl);
+}
+
+async function fetchKitsuDetail(kitsuId: string): Promise<AnimeDetail | null> {
+  const res = await fetch(`https://kitsu.io/api/edge/anime/${encodeURIComponent(kitsuId)}`, {
+    headers: { Accept: 'application/vnd.api+json', 'User-Agent': 'PyFlix/2.0' },
+    next: { revalidate: 3600 }
+  });
+  if (!res.ok) return null;
+  const json = (await res.json()) as { data?: KitsuAnime };
+  if (!json.data) return null;
+  const base = mapKitsu(json.data);
+  const count = Math.max(1, Math.min(200, base.episodes || 12));
+  return {
+    ...base,
+    status: json.data.attributes?.status || null,
+    bannerUrl: null,
+    genres: [],
+    episodeList: Array.from({ length: count }, (_, i) => ({
+      number: i + 1,
+      title: `Episode ${i + 1}`,
+      thumbnail: null
+    }))
+  };
 }
 
 export async function GET(req: NextRequest) {
@@ -126,6 +219,11 @@ export async function GET(req: NextRequest) {
 
   try {
     if (id) {
+      if (id.startsWith('kitsu-')) {
+        const detail = await fetchKitsuDetail(id.slice('kitsu-'.length));
+        if (!detail) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+        return NextResponse.json({ item: detail });
+      }
       const data = await queryAniList<{ Media?: AniListMedia }>(
         `query ($id: Int) {
           Media(id: $id, type: ANIME) {
@@ -192,6 +290,13 @@ export async function GET(req: NextRequest) {
     const items = await Promise.all(rawItems.map((it) => enrichFromKitsu(it)));
     return NextResponse.json({ items });
   } catch (err) {
+    // Automatic fallback to Kitsu when AniList blocks edge IPs (e.g. HTTP 403 on Cloudflare Workers).
+    if (!id) {
+      const fallbackItems = await fetchKitsuList({ q: q || undefined, genre: genre || undefined, tag: tag || undefined, format: format || undefined, sort, limit: perPage }).catch(() => []);
+      if (fallbackItems.length > 0) {
+        return NextResponse.json({ items: fallbackItems, source: 'kitsu' });
+      }
+    }
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Failed to reach AniList' },
       { status: 502 }
