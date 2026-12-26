@@ -91,11 +91,25 @@ export default function DownloadsPage() {
         )}
       </div>
 
-      <p className="notice" style={{ marginBottom: 16 }}>
-        Browsers cannot download BitTorrent files directly. Click <strong>Open Magnet</strong> or{' '}
-        <strong>.torrent</strong> to start the real download in your torrent client (such as qBittorrent, LibreTorrent,
-        or Flud on Android).
-      </p>
+      <div className="apk-callout" style={{ marginBottom: 16 }}>
+        <div className="list-info">
+          <strong>In-app downloading is built into PyFlix Android</strong>
+          <p>
+            On web, click <strong>Open Magnet</strong> or <strong>.torrent</strong> to use qBittorrent / LibreTorrent.
+            On Android, the APK downloads directly inside the app into <code>Downloads/PyFlix/</code>.
+          </p>
+        </div>
+        <a
+          href="https://github.com/johnichebi/PyFlix/releases/latest"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn-primary"
+          style={{ minHeight: 36, padding: '0 14px', fontSize: 12 }}
+          onClick={() => trackEvent('download_apk', { source: 'downloads_page' })}
+        >
+          Download APK
+        </a>
+      </div>
 
       {items.length === 0 ? (
         <p className="notice">Open any movie or anime from Home to pick a release and save it here.</p>

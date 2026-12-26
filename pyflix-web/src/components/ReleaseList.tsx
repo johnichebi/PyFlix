@@ -182,6 +182,23 @@ export function ReleaseList({
         </div>
       )}
 
+      <div className="apk-callout">
+        <div className="list-info">
+          <strong>Prefer 1-click in-app downloads on Android?</strong>
+          <p>The PyFlix Android APK downloads magnets straight inside the app with a built-in torrent engine.</p>
+        </div>
+        <a
+          href="https://github.com/johnichebi/PyFlix/releases/latest"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn-primary"
+          style={{ minHeight: 36, padding: '0 14px', fontSize: 12 }}
+          onClick={() => trackEvent('download_apk', { source: 'release_list' })}
+        >
+          Get Android APK
+        </a>
+      </div>
+
       <div className="list-stack">
         {visible.map((r) => {
           const health = seederTone(r.seeders);

@@ -673,6 +673,19 @@ a {
   margin-bottom: 4px;
 }
 
+.apk-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 16px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  flex-wrap: wrap;
+}
+
 .release-actions {
   display: flex;
   align-items: center;
