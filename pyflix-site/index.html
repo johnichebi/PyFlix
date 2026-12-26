@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#000000">
-  <meta name="description" content="PyFlix brings movie and TV discovery, search, and downloads together in one desktop app.">
-  <title>PyFlix: Find your next watch</title>
+  <meta name="theme-color" content="#090909">
+  <meta name="description" content="PyFlix — Discover movies and TV shows, compare releases, and manage downloads in one lightweight app for desktop, Android, and the web.">
+  <title>Download PyFlix</title>
+  <link rel="icon" type="image/png" href="assets/pyflix-logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -13,39 +14,53 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/" aria-label="PyFlix home">pyflix</a>
+    <a class="brand" href="/" aria-label="PyFlix home">
+      <img class="brand-icon" src="assets/pyflix-logo.png" alt="" width="24" height="24">
+      <span>PyFlix</span>
+    </a>
     <nav aria-label="Main navigation">
+      <a href="http://127.0.0.1:5173" id="navWebApp" target="_blank" rel="noopener noreferrer">Web App</a>
+      <a href="https://github.com/Resolutefemi/PyFlix" target="_blank" rel="noopener noreferrer">GitHub</a>
       <a href="/support">Support</a>
-      <a class="nav-cta" href="#waitlist">Join the waitlist <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
 
-  <main>
-    <section class="hero">
-      <div class="eyebrow"><span class="pulse"></span> YOUR NEXT WATCH, FOUND</div>
-      <h1>Find any movie.<br><span>Pick up where you left off.</span></h1>
-      <p class="hero-copy">PyFlix brings discovery, search and downloads into one focused desktop app.</p>
-      <div class="hero-actions">
-        <a class="button button-light" href="#waitlist">Join the waitlist <span aria-hidden="true">↗</span></a>
-        <a class="button button-quiet" href="#preview">See the app <span aria-hidden="true">↓</span></a>
-      </div>
-      <figure class="hero-frame" id="preview"><img src="/assets/pyflix-home.png" alt="PyFlix home screen showing movie search and recommended titles" width="1164" height="733"><figcaption>PYFLIX DESKTOP · HOME</figcaption></figure>
-      <div class="hero-foot"><span>DESIGNED FOR YOUR DESKTOP</span></div>
-    </section>
+  <main class="stage">
+    <div class="glow" aria-hidden="true"></div>
 
-    <section class="waitlist section-wrap" id="waitlist">
-      <div class="section-tag">EARLY ACCESS</div>
-      <div class="waitlist-card"><div><div class="eyebrow">JOIN THE WAITLIST</div><h2>Be first in line.</h2><p>Leave your email and send a quick request to join the PyFlix waitlist. We’ll use it to contact you about beta access and future updates.</p></div>
-        <form id="waitlistForm">
-          <label for="email">YOUR EMAIL ADDRESS</label>
-          <div class="email-control"><input id="email" name="email" type="email" placeholder="you@example.com" autocomplete="email" required><button class="button button-light" type="submit">Request access <span aria-hidden="true">↗</span></button></div>
-          <p class="form-note" id="formNote" aria-live="polite">Your address will be forwarded to PyFlix by email.</p>
-          <input class="form-trap" type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true">
-        </form>
-      </div>
-    </section>
+    <img class="hero-logo" src="assets/pyflix-logo.png" alt="PyFlix app logo" width="88" height="88">
+
+    <h1>PyFlix</h1>
+
+    <p class="tagline">
+      Discover movies and TV shows, compare releases, and manage downloads in one lightweight app.
+    </p>
+
+    <div class="cta-group">
+      <a class="download-btn" id="primaryDownload" href="https://github.com/Resolutefemi/PyFlix/releases/latest" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 18v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"/>
+        </svg>
+        <span id="primaryDownloadLabel">Download PyFlix</span>
+      </a>
+      <span class="meta" id="platformMeta">Windows · Android · Web</span>
+    </div>
+
+    <div class="platforms" role="group" aria-label="Choose platform">
+      <a class="pill" data-platform="windows" href="https://github.com/Resolutefemi/PyFlix/releases/latest" target="_blank" rel="noopener noreferrer">Windows</a>
+      <a class="pill" data-platform="android" href="https://github.com/Resolutefemi/PyFlix/releases/latest" target="_blank" rel="noopener noreferrer">Android</a>
+      <a class="pill" data-platform="web" href="http://127.0.0.1:5173" target="_blank" rel="noopener noreferrer">Web App</a>
+    </div>
   </main>
-  <footer class="footer"><a class="brand" href="/">pyflix</a><a href="/support">Need a hand? Contact support ↗</a><span>© <span id="year"></span> PyFlix</span></footer>
+
+  <footer class="footer">
+    <span>© <span id="year"></span> PyFlix</span>
+    <span class="sep" aria-hidden="true">·</span>
+    <a href="https://github.com/Resolutefemi/PyFlix" target="_blank" rel="noopener noreferrer">Source</a>
+    <span class="sep" aria-hidden="true">·</span>
+    <a href="/support">Support</a>
+  </footer>
+
   <script src="script.js"></script>
 </body>
 </html>
