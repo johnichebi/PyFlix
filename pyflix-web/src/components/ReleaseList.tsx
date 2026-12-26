@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { trackEvent } from '@/lib/analytics';
-import { addDownloads } from '@/lib/store';
+import { addDownloads, getRealDebridKey } from '@/lib/store';
 import type { ReleaseItem } from '@/lib/types';
 
 const FILTER_PILLS = ['4K', '1080p', '720p', '480p', 'All'] as const;
@@ -37,6 +37,46 @@ export function ReleaseList({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [queuedId, setQueuedId] = useState<string | null>(null);
+  const [debridBusyId, setDebridBusyId] = useState<string | null>(null);
+  const [debridMsg, setDebridMsg] = useState<string | null>(null);
+  const [hasRdKey, setHasRdKey] = useState(false);
+
+  useEffect(() => {
+    setHasRdKey(Boolean(getRealDebridKey()));
+  }, []);
+
+  async function directDownloadViaDebrid(item: ReleaseItem) {
+    const apiKey = getRealDebridKey();
+    if (!apiKey) {
+      setDebridMsg('Add your Real-Debrid API token in Settings to unlock direct browser downloads.');
+      return;
+    }
+    setDebridBusyId(item.id);
+    setDebridMsg(null);
+    trackEvent('debrid_direct_download', { title: item.title, quality: item.quality, source: item.tracker });
+    try {
+      const res = await fetch('/api/debrid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ magnetUrl: item.magnetUrl, apiKey })
+      });
+      const data = (await res.json()) as { ready?: boolean; downloadUrl?: string; message?: string; error?: string };
+      if (!res.ok) {
+        setDebridMsg(data.error || 'Real-Debrid request failed.');
+        return;
+      }
+      if (data.ready && data.downloadUrl) {
+        window.open(data.downloadUrl, '_blank', 'noopener,noreferrer');
+        setDebridMsg('Direct download link opened!');
+      } else {
+        setDebridMsg(data.message || 'Queued on Real-Debrid. Try again shortly.');
+      }
+    } catch {
+      setDebridMsg('Could not reach /api/debrid. Please try again.');
+    } finally {
+      setDebridBusyId(null);
+    }
+  }
 
   // Default to the best single quality (never "All") and pick the top release when items load.
   useEffect(() => {
@@ -178,7 +218,19 @@ export function ReleaseList({
             >
               {queuedId === activeRelease.id ? 'Queued' : 'Queue'}
             </button>
+            <button
+              type="button"
+              className={hasRdKey ? 'btn-primary' : 'btn-outline'}
+              style={{ minHeight: 36, padding: '0 12px', fontSize: 12 }}
+              disabled={debridBusyId === activeRelease.id}
+              onClick={() => directDownloadViaDebrid(activeRelease)}
+            >
+              {debridBusyId === activeRelease.id ? 'Resolving...' : 'Direct MP4'}
+            </button>
           </div>
+          {debridMsg && (
+            <p style={{ width: '100%', margin: '4px 0 0', fontSize: 12, color: 'var(--text-dim)' }}>{debridMsg}</p>
+          )}
         </div>
       )}
 

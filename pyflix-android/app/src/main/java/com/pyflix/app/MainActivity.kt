@@ -1304,10 +1304,12 @@ private fun DownloadsScreen(
     val downloader = remember { PyFlixDownloader(context) }
     val activeIds = remember { mutableStateMapOf<String, Long>() }
     val snapshots = remember { mutableStateMapOf<String, DownloadSnapshot>() }
+    val torrentActiveIds = remember { mutableStateListOf<String>() }
+    val torrentSnapshots = remember { mutableStateMapOf<String, TorrentProgress>() }
 
-    // Poll real DownloadManager byte progress only while active system downloads exist.
-    LaunchedEffect(activeIds.size) {
-        while (activeIds.isNotEmpty()) {
+    // Poll real DownloadManager & libtorrent4j byte progress while active.
+    LaunchedEffect(activeIds.size, torrentActiveIds.size) {
+        while (activeIds.isNotEmpty() || torrentActiveIds.isNotEmpty()) {
             activeIds.entries.toList().forEach { (itemId, dlId) ->
                 downloader.query(dlId)?.let { snap ->
                     snapshots[itemId] = snap
@@ -1316,7 +1318,13 @@ private fun DownloadsScreen(
                     }
                 }
             }
-            kotlinx.coroutines.delay(700)
+            torrentActiveIds.toList().forEach { itemId ->
+                PyFlixTorrentEngine.getProgress(itemId)?.let { tp ->
+                    torrentSnapshots[itemId] = tp
+                    if (tp.status == "Completed") torrentActiveIds.remove(itemId)
+                }
+            }
+            kotlinx.coroutines.delay(800)
         }
     }
 
@@ -1365,25 +1373,31 @@ private fun DownloadsScreen(
                             )
                         }
                         val snap = snapshots[item.id]
+                        val tp = torrentSnapshots[item.id]
+                        val displayPct = tp?.progressPercent ?: snap?.progressPercent
+                        val displayStatus = tp?.let { "${it.status} · ${it.downloadRateKb} KB/s · ${it.peers} peers" }
+                            ?: snap?.status
+                            ?: if (item.magnetUrl != null || item.torrentUrl != null) "Link ready" else "Needs link"
                         Column(modifier = Modifier.weight(1f)) {
                             Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            val statusText = snap?.status ?: if (item.magnetUrl != null || item.torrentUrl != null) "Link ready" else "Needs link"
-                            val meta = listOfNotNull(item.kind, item.source, item.quality, item.size, statusText).joinToString(" · ")
+                            val meta = listOfNotNull(item.kind, item.source, item.quality, item.size, displayStatus).joinToString(" · ")
                             Text(meta, color = TextDim, style = MaterialTheme.typography.bodySmall)
                         }
-                        if (snap != null) {
-                            Text("${snap.progressPercent}%", fontWeight = FontWeight.Bold)
+                        if (displayPct != null) {
+                            Text("$displayPct%", fontWeight = FontWeight.Bold)
                         }
                     }
-                    if (snap != null) {
-                        val pctFloat = (snap.progressPercent / 100f).coerceIn(0f, 1f)
+                    val activePct = torrentSnapshots[item.id]?.progressPercent ?: snapshots[item.id]?.progressPercent
+                    val activeStatus = torrentSnapshots[item.id]?.status ?: snapshots[item.id]?.status
+                    if (activePct != null) {
+                        val pctFloat = (activePct / 100f).coerceIn(0f, 1f)
                         LinearProgressIndicator(
                             progress = { pctFloat },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(999.dp)),
-                            color = when (snap.status) {
+                            color = when (activeStatus) {
                                 "Completed" -> Color(0xFF22C55E)
                                 "Failed" -> Color(0xFFEF4444)
                                 else -> Color(0xFFF59E0B)
@@ -1391,9 +1405,23 @@ private fun DownloadsScreen(
                             trackColor = Color(0xFF1F1F1F)
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (item.torrentUrl != null) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (item.magnetUrl != null) {
                             Button(onClick = {
+                                val ok = PyFlixTorrentEngine.startMagnet(context, item.id, item.magnetUrl)
+                                if (ok) {
+                                    if (!torrentActiveIds.contains(item.id)) torrentActiveIds.add(item.id)
+                                    Toast.makeText(context, "Downloading in-app to Downloads/PyFlix", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    openExternal(context, item.magnetUrl)
+                                }
+                            }) { Text("Download In-App") }
+                        }
+                        if (item.torrentUrl != null) {
+                            OutlinedButton(onClick = {
                                 val id = downloader.enqueue(item.torrentUrl, item.title)
                                 if (id != null) {
                                     activeIds[item.id] = id
@@ -1404,11 +1432,13 @@ private fun DownloadsScreen(
                             }) { Text(".torrent") }
                         }
                         if (item.magnetUrl != null) {
-                            OutlinedButton(onClick = { openExternal(context, item.magnetUrl) }) { Text("Magnet") }
+                            OutlinedButton(onClick = { openExternal(context, item.magnetUrl) }) { Text("External App") }
                         }
                         OutlinedButton(onClick = {
                             activeIds.remove(item.id)
                             snapshots.remove(item.id)
+                            torrentActiveIds.remove(item.id)
+                            torrentSnapshots.remove(item.id)
                             onRemove(item.id)
                         }) { Text("Remove") }
                     }
