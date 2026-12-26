@@ -45,6 +45,9 @@ import coil.compose.AsyncImage
 import com.pyflix.app.data.*
 import com.pyflix.app.extensions.SenpwaiQuickJsRuntime
 import com.pyflix.app.ui.BrowserScreen
+import com.pyflix.app.ui.BrowserVerificationModal
+import com.pyflix.app.ui.VerificationRequest
+import com.pyflix.app.ui.VerificationResult
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -118,6 +121,18 @@ private fun PyFlixRoot() {
 
     var tab by remember { mutableStateOf(Tab.Home) }
     val overlayStack = remember { mutableStateListOf<OverlayRoute>() }
+
+    // Senpwai-style visible Browser Verification modal (user completes check directly; zero automated bypassing).
+    var activeVerification by remember { mutableStateOf<Pair<VerificationRequest, (VerificationResult) -> Unit>?>(null) }
+    DisposableEffect(Unit) {
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        SenpwaiQuickJsRuntime.onVerificationRequest = { req, cb ->
+            mainHandler.post { activeVerification = req to cb }
+        }
+        onDispose {
+            SenpwaiQuickJsRuntime.onVerificationRequest = null
+        }
+    }
 
     val bookmarks = remember { mutableStateListOf<MediaItem>().apply { addAll(store.loadBookmarks()) } }
     val downloads = remember { mutableStateListOf<QueuedDownload>().apply { addAll(store.loadDownloads()) } }
@@ -318,6 +333,16 @@ private fun PyFlixRoot() {
                         }
                     )
                 }
+            }
+
+            activeVerification?.let { (req, callback) ->
+                BrowserVerificationModal(
+                    request = req,
+                    onComplete = { res ->
+                        activeVerification = null
+                        callback(res)
+                    }
+                )
             }
         }
     }

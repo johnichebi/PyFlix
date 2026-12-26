@@ -2,8 +2,11 @@ package com.pyflix.app.extensions
 
 import android.util.Base64
 import android.util.Log
+import android.webkit.CookieManager
 import app.cash.quickjs.QuickJs
 import com.pyflix.app.data.ExtensionItem
+import com.pyflix.app.ui.VerificationRequest
+import com.pyflix.app.ui.VerificationResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -15,6 +18,9 @@ import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.IvParameterSpec
@@ -94,6 +100,36 @@ interface PyFlixJsHost {
 object SenpwaiQuickJsRuntime {
     private const val TAG = "SenpwaiQuickJs"
     private const val REPO_RAW = "https://raw.githubusercontent.com/Devil-May-Code/senpwai-extensions/main"
+
+    /**
+     * Global UI hook registered by `MainActivity` to pop up the visible
+     * `BrowserVerificationModal` sheet when an extension requires user verification
+     * or `browserMode: 'submitForm'`.
+     */
+    @Volatile
+    var onVerificationRequest: ((VerificationRequest, (VerificationResult) -> Unit) -> Unit)? = null
+
+    private fun awaitVerification(req: VerificationRequest): VerificationResult {
+        val handler = onVerificationRequest
+            ?: return VerificationResult(cancelled = true, finalUrl = req.url)
+        val latch = CountDownLatch(1)
+        val ref = AtomicReference(VerificationResult(cancelled = true, finalUrl = req.url))
+        handler(req) { res ->
+            ref.set(res)
+            latch.countDown()
+        }
+        latch.await(180, TimeUnit.SECONDS)
+        return ref.get()
+    }
+
+    private fun looksLikeChallenge(status: Int, body: String): Boolean {
+        if (status == 403 || status == 503) return true
+        val lower = body.lowercase()
+        return lower.contains("cf-turnstile") ||
+            lower.contains("just a moment...") ||
+            lower.contains("challenge-platform") ||
+            lower.contains("verify you are human")
+    }
 
     private val scriptCache = ConcurrentHashMap<String, Pair<String, LoadedExtensionInfo>>()
 
@@ -331,6 +367,42 @@ object SenpwaiQuickJsRuntime {
                 val baseUrl = opts.getString("url")
                 val method = opts.optString("method", "GET").uppercase()
                 val finalUrl = encodeQuery(baseUrl, opts.optJSONObject("query"))
+                val useCookies = !opts.has("cookies") || opts.optBoolean("cookies", true)
+                val browserMode = opts.optString("browserMode", "")
+                val captureNavigation = opts.optString("captureNavigation", "").ifBlank { null }
+
+                // Senpwai `browserMode: 'submitForm'` runs inside the visible WebView so
+                // session cookies and user-completed verification stay intact.
+                if (browserMode == "submitForm" && captureNavigation != null) {
+                    val formMap = buildMap<String, String> {
+                        opts.optJSONObject("form")?.let { f ->
+                            val fk = f.keys()
+                            while (fk.hasNext()) {
+                                val k = fk.next()
+                                put(k, f.optString(k))
+                            }
+                        }
+                    }
+                    val ver = awaitVerification(
+                        VerificationRequest(
+                            url = finalUrl,
+                            title = "Browser Verification",
+                            captureNavigationRegex = captureNavigation,
+                            postForm = formMap
+                        )
+                    )
+                    if (ver.cancelled || ver.capturedLocation.isNullOrBlank()) {
+                        return JSONObject().put("__error", "Browser verification cancelled").toString()
+                    }
+                    return JSONObject().apply {
+                        put("status", 302)
+                        put("ok", false)
+                        put("url", ver.finalUrl)
+                        put("headers", JSONObject().put("location", ver.capturedLocation))
+                        put("body", "")
+                    }.toString()
+                }
+
                 val conn = (URL(finalUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = method
                     connectTimeout = 12000
@@ -340,6 +412,12 @@ object SenpwaiQuickJsRuntime {
                         "User-Agent",
                         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
                     )
+                }
+                if (useCookies) {
+                    runCatching { CookieManager.getInstance().getCookie(finalUrl) }
+                        .getOrNull()
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { conn.setRequestProperty("Cookie", it) }
                 }
                 opts.optJSONObject("headers")?.let { hdrs ->
                     val keys = hdrs.keys()
@@ -382,11 +460,36 @@ object SenpwaiQuickJsRuntime {
                 val resHeaders = JSONObject()
                 for ((k, v) in conn.headerFields) {
                     if (k != null && v != null) {
+                        if (useCookies && k.equals("Set-Cookie", ignoreCase = true)) {
+                            v.forEach { cookie ->
+                                runCatching { CookieManager.getInstance().setCookie(finalUrl, cookie) }
+                            }
+                        }
                         resHeaders.put(k.lowercase(), v.joinToString(", "))
                     }
                 }
                 val urlAfter = conn.url?.toString() ?: finalUrl
                 conn.disconnect()
+
+                // If the host shows a human-verification challenge, open the visible WebView
+                // modal (Senpwai pattern) so the user completes the check themselves.
+                if (method == "GET" && looksLikeChallenge(status, text) && onVerificationRequest != null) {
+                    val ver = awaitVerification(
+                        VerificationRequest(
+                            url = urlAfter,
+                            title = "Browser Verification"
+                        )
+                    )
+                    if (!ver.cancelled && ver.html.isNotBlank()) {
+                        return JSONObject().apply {
+                            put("status", 200)
+                            put("ok", true)
+                            put("url", ver.finalUrl)
+                            put("headers", resHeaders)
+                            put("body", ver.html)
+                        }.toString()
+                    }
+                }
 
                 JSONObject().apply {
                     put("status", status)
