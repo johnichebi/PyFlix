@@ -7,3 +7,16 @@ __pycache__/
 # Electron dependencies and build output
 /pyflix_electron/node_modules/
 /pyflix_electron/dist/
+
+# Next.js web app dependencies and build output
+/pyflix-web/node_modules/
+/pyflix-web/.next/
+/pyflix-web/out/
+/pyflix-web/.open-next/
+/pyflix-web/.wrangler/
+
+# Kotlin Android build output and local SDK config
+/pyflix-android/.gradle/
+/pyflix-android/build/
+/pyflix-android/app/build/
+/pyflix-android/local.properties
