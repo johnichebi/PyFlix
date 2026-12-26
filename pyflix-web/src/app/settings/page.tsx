@@ -1,14 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { getEnabledExtensions, getRealDebridKey, setRealDebridKey, toggleExtension } from '@/lib/store';
+import { getEnabledExtensions, toggleExtension } from '@/lib/store';
 import type { SenpwaiExtension } from '@/lib/types';
 
 export default function SettingsPage() {
   const [extensions, setExtensions] = useState<SenpwaiExtension[]>([]);
   const [enabled, setEnabled] = useState<string[]>([]);
-  const [rdKey, setRdKey] = useState('');
-  const [rdSaved, setRdSaved] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,60 +27,20 @@ export default function SettingsPage() {
 
   useEffect(() => {
     setEnabled(getEnabledExtensions());
-    setRdKey(getRealDebridKey());
     refresh();
   }, []);
-
-  function saveDebrid() {
-    setRealDebridKey(rdKey);
-    setRdSaved(true);
-    setTimeout(() => setRdSaved(false), 1800);
-  }
 
   return (
     <>
       <div className="page-header">
         <div>
           <h1>Settings</h1>
-          <p>Manage direct downloads, extensions, and preferences for PyFlix.</p>
+          <p>Manage extensions and preferences for PyFlix.</p>
         </div>
         <button type="button" className="btn-outline" onClick={refresh} disabled={loading}>
           {loading ? 'Refreshing…' : 'Refresh'}
         </button>
       </div>
-
-      <section className="detail-section">
-        <div className="detail-section-head">
-          <h2>Direct Browser Downloads (Real-Debrid, optional)</h2>
-        </div>
-        <p className="notice" style={{ marginBottom: 12 }}>
-          Add your own Real-Debrid API token to convert Magnet links into 1-click direct HTTPS <code>.mp4</code> /{' '}
-          <code>.mkv</code> downloads right in your browser. Stored only in your browser&apos;s local storage.
-        </p>
-        <div className="release-row" style={{ gap: 10 }}>
-          <input
-            type="password"
-            value={rdKey}
-            onChange={(e) => setRdKey(e.target.value)}
-            placeholder="Paste your Real-Debrid API token..."
-            aria-label="Real-Debrid API token"
-            style={{
-              flex: 1,
-              minWidth: 220,
-              height: 38,
-              padding: '0 12px',
-              borderRadius: 9,
-              border: '1px solid var(--border)',
-              background: 'var(--bg)',
-              color: 'var(--text)',
-              font: 'inherit'
-            }}
-          />
-          <button type="button" className="btn-primary" onClick={saveDebrid}>
-            {rdSaved ? 'Saved' : 'Save token'}
-          </button>
-        </div>
-      </section>
 
       <section className="detail-section">
         <div className="detail-section-head">

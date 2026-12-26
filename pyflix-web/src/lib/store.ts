@@ -6,23 +6,6 @@ const DOWNLOADS_KEY = 'pyflix_web_downloads_v1';
 const BOOKMARKS_KEY = 'pyflix_web_bookmarks_v1';
 const EXTENSIONS_KEY = 'pyflix_web_enabled_extensions_v1';
 const SEARCH_HISTORY_KEY = 'pyflix_web_search_history_v1';
-const REAL_DEBRID_KEY = 'pyflix_realdebrid_key_v1';
-
-export function getRealDebridKey(): string {
-  if (typeof window === 'undefined') return '';
-  try {
-    return localStorage.getItem(REAL_DEBRID_KEY) || '';
-  } catch {
-    return '';
-  }
-}
-
-export function setRealDebridKey(key: string): void {
-  if (typeof window === 'undefined') return;
-  const clean = key.trim();
-  if (clean) localStorage.setItem(REAL_DEBRID_KEY, clean);
-  else localStorage.removeItem(REAL_DEBRID_KEY);
-}
 
 export function getSearchHistory(): string[] {
   if (typeof window === 'undefined') return [];
