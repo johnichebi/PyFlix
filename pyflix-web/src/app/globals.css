@@ -614,6 +614,65 @@ a {
   flex-wrap: wrap;
 }
 
+.release-selectable {
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.release-selectable:hover {
+  border-color: #444;
+  background: var(--surface-raised);
+}
+
+.release-selectable.is-selected {
+  border-color: rgba(245, 158, 11, 0.7);
+  background: rgba(245, 158, 11, 0.06);
+}
+
+.release-select-dot {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  border-radius: 999px;
+  border: 2px solid #555;
+  display: grid;
+  place-items: center;
+}
+
+.release-selectable.is-selected .release-select-dot {
+  border-color: var(--accent);
+}
+
+.release-select-dot span {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.selected-release-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.12), var(--surface) 55%);
+  flex-wrap: wrap;
+}
+
+.selected-release-label {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fbbf24;
+  margin-bottom: 4px;
+}
+
 .release-actions {
   display: flex;
   align-items: center;

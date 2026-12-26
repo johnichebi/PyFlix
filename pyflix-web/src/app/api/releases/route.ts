@@ -191,6 +191,29 @@ async function fetchNyaaReleases(query: string, episode?: string | null): Promis
   }
 }
 
+async function resolveAnimeViaTorrentio(title: string, episode?: string | null): Promise<ReleaseItem[]> {
+  try {
+    const ep = episode && /^\d+$/.test(episode) ? Number(episode) : 1;
+    // Try Cinemeta series first, then movie.
+    for (const type of ['series', 'movie'] as const) {
+      const searchRes = await fetch(
+        `https://v3-cinemeta.strem.io/catalog/${type}/top/search=${encodeURIComponent(title)}.json`,
+        { next: { revalidate: 3600 } }
+      );
+      if (!searchRes.ok) continue;
+      const searchData = (await searchRes.json()) as { metas?: { id?: string; name?: string }[] };
+      const best = searchData.metas?.[0];
+      if (!best?.id) continue;
+      const streamId = type === 'series' ? `${best.id}:1:${ep}` : best.id;
+      const items = await fetchTorrentioMovies(streamId, type);
+      if (items.length > 0) return items;
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const kindParam = searchParams.get('kind');
@@ -202,10 +225,19 @@ export async function GET(req: NextRequest) {
   if (kind === 'anime') {
     if (!q) return NextResponse.json({ error: 'Missing query q' }, { status: 400 });
     let items = await fetchNyaaReleases(q, episode);
+    let source = 'nyaa';
     if (items.length === 0 && episode) {
       items = await fetchNyaaReleases(q, null);
     }
-    return NextResponse.json({ items, source: 'nyaa' });
+    if (items.length === 0) {
+      items = await resolveAnimeViaTorrentio(q, episode);
+      source = 'torrentio';
+    }
+    if (items.length === 0) {
+      items = await fetchApiBayFallback(episode ? `${q} ${episode.padStart(2, '0')}` : q);
+      source = 'apibay';
+    }
+    return NextResponse.json({ items, source });
   }
 
   let items: ReleaseItem[] = [];

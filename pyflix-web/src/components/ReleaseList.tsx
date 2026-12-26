@@ -1,16 +1,23 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { trackEvent } from '@/lib/analytics';
 import { addDownloads } from '@/lib/store';
 import type { ReleaseItem } from '@/lib/types';
 
-const QUALITIES = ['All', '4K', '1080p', '720p', '480p'] as const;
+const FILTER_PILLS = ['4K', '1080p', '720p', '480p', 'All'] as const;
 
 function seederTone(seeders: number): { cls: string; label: string } {
   if (seeders >= 50) return { cls: 'health-good', label: 'Healthy' };
   if (seeders >= 10) return { cls: 'health-mid', label: 'Moderate' };
   return { cls: 'health-low', label: 'Low' };
+}
+
+function pickDefaultQuality(items: ReleaseItem[]): (typeof FILTER_PILLS)[number] {
+  for (const q of ['1080p', '720p', '4K', '480p'] as const) {
+    if (items.some((r) => r.quality === q)) return q;
+  }
+  return 'All';
 }
 
 export function ReleaseList({
@@ -26,11 +33,33 @@ export function ReleaseList({
   loading: boolean;
   emptyText: string;
 }) {
-  const [quality, setQuality] = useState<(typeof QUALITIES)[number]>('All');
+  const [quality, setQuality] = useState<(typeof FILTER_PILLS)[number]>('1080p');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [queuedId, setQueuedId] = useState<string | null>(null);
 
+  // Default to the best single quality (never "All") and pick the top release when items load.
+  useEffect(() => {
+    if (!items.length) {
+      setSelectedId(null);
+      return;
+    }
+    const defaultQ = pickDefaultQuality(items);
+    setQuality(defaultQ);
+    const matching = defaultQ === 'All' ? items : items.filter((r) => r.quality === defaultQ);
+    setSelectedId(matching[0]?.id ?? items[0].id);
+  }, [items]);
+
   const visible = quality === 'All' ? items : items.filter((r) => r.quality === quality);
+  const activeRelease = visible.find((r) => r.id === selectedId) ?? null;
+
+  function handleQualityChange(q: (typeof FILTER_PILLS)[number]) {
+    setQuality(q);
+    const matching = q === 'All' ? items : items.filter((r) => r.quality === q);
+    if (!matching.some((r) => r.id === selectedId)) {
+      setSelectedId(matching[0]?.id ?? null);
+    }
+  }
 
   async function copyMagnet(item: ReleaseItem) {
     trackEvent('copy_magnet', { title: item.title, quality: item.quality, source: item.tracker });
@@ -81,7 +110,7 @@ export function ReleaseList({
   return (
     <>
       <div className="pill-row" style={{ marginBottom: 14 }}>
-        {QUALITIES.map((q) => {
+        {FILTER_PILLS.map((q) => {
           const count = q === 'All' ? items.length : items.filter((r) => r.quality === q).length;
           if (q !== 'All' && count === 0) return null;
           return (
@@ -89,7 +118,7 @@ export function ReleaseList({
               key={q}
               type="button"
               className={`pill${quality === q ? ' active' : ''}`}
-              onClick={() => setQuality(q)}
+              onClick={() => handleQualityChange(q)}
             >
               {q} ({count})
             </button>
@@ -97,11 +126,83 @@ export function ReleaseList({
         })}
       </div>
 
+      {activeRelease && (
+        <div className="selected-release-bar">
+          <div className="list-info">
+            <span className="selected-release-label">Selected release</span>
+            <strong title={activeRelease.title}>{activeRelease.title}</strong>
+            <p className="release-meta-line">
+              <span className={`health-dot ${seederTone(activeRelease.seeders).cls}`} />
+              <span className="quality-tag">{activeRelease.quality}</span>
+              <span>{activeRelease.size}</span>
+              <span>·</span>
+              <span>{activeRelease.seeders} seeders</span>
+              <span>·</span>
+              <span>{activeRelease.tracker}</span>
+            </p>
+          </div>
+          <div className="release-actions">
+            {activeRelease.torrentUrl && (
+              <a
+                href={activeRelease.torrentUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-primary"
+                style={{ minHeight: 36, padding: '0 14px', fontSize: 12 }}
+                onClick={() => trackEvent('click_torrent', { title: activeRelease.title, quality: activeRelease.quality, source: activeRelease.tracker })}
+              >
+                Download .torrent
+              </a>
+            )}
+            <a
+              href={activeRelease.magnetUrl}
+              className={activeRelease.torrentUrl ? 'btn-outline' : 'btn-primary'}
+              style={{ minHeight: 36, padding: '0 14px', fontSize: 12 }}
+              onClick={() => trackEvent('click_magnet', { title: activeRelease.title, quality: activeRelease.quality, source: activeRelease.tracker })}
+            >
+              {activeRelease.torrentUrl ? 'Magnet' : 'Download (Magnet)'}
+            </a>
+            <button
+              type="button"
+              className="btn-outline"
+              style={{ minHeight: 36, padding: '0 12px', fontSize: 12 }}
+              onClick={() => copyMagnet(activeRelease)}
+            >
+              {copiedId === activeRelease.id ? 'Copied' : 'Copy'}
+            </button>
+            <button
+              type="button"
+              className="btn-outline"
+              style={{ minHeight: 36, padding: '0 12px', fontSize: 12 }}
+              onClick={() => queueRelease(activeRelease)}
+            >
+              {queuedId === activeRelease.id ? 'Queued' : 'Queue'}
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="list-stack">
         {visible.map((r) => {
           const health = seederTone(r.seeders);
+          const isSelected = r.id === selectedId;
           return (
-            <div key={r.id} className="release-row">
+            <div
+              key={r.id}
+              role="button"
+              tabIndex={0}
+              className={`release-row release-selectable${isSelected ? ' is-selected' : ''}`}
+              onClick={() => setSelectedId(r.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setSelectedId(r.id);
+                }
+              }}
+            >
+              <div className="release-select-dot" aria-hidden="true">
+                {isSelected && <span />}
+              </div>
               <div className="list-info">
                 <strong title={r.title}>{r.title}</strong>
                 <p className="release-meta-line">
@@ -114,13 +215,13 @@ export function ReleaseList({
                   <span>{r.tracker}</span>
                 </p>
               </div>
-              <div className="release-actions">
+              <div className="release-actions" onClick={(e) => e.stopPropagation()}>
                 {r.torrentUrl && (
                   <a
                     href={r.torrentUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="btn-primary"
+                    className={isSelected ? 'btn-primary' : 'btn-outline'}
                     style={{ minHeight: 34, padding: '0 12px', fontSize: 12 }}
                     onClick={() => trackEvent('click_torrent', { title: r.title, quality: r.quality, source: r.tracker })}
                   >
@@ -129,7 +230,7 @@ export function ReleaseList({
                 )}
                 <a
                   href={r.magnetUrl}
-                  className={r.torrentUrl ? 'btn-outline' : 'btn-primary'}
+                  className={isSelected && !r.torrentUrl ? 'btn-primary' : 'btn-outline'}
                   style={{ minHeight: 34, padding: '0 12px', fontSize: 12 }}
                   onClick={() => trackEvent('click_magnet', { title: r.title, quality: r.quality, source: r.tracker })}
                 >
