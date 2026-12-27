@@ -8,6 +8,39 @@ import { slugifyGenre } from '@/lib/genres';
 import { addDownloads, getEnabledExtensions, isBookmarked, toggleBookmark } from '@/lib/store';
 import type { AnimeDetail, ReleaseItem, SenpwaiExtension } from '@/lib/types';
 
+interface DirectItem {
+  id: string;
+  title: string;
+  quality: string;
+  size: string;
+  provider: string;
+  url: string;
+  codec: string | null;
+}
+
+const QUALITY_SUGGESTIONS = [
+  { id: 'auto', label: 'Auto (Recommended)' },
+  { id: '360p', label: '360p (Smallest)' },
+  { id: '480p', label: '480p (Balanced)' },
+  { id: '720p', label: '720p (HD)' },
+  { id: '1080p', label: '1080p (Best)' }
+] as const;
+
+type QualityPref = (typeof QUALITY_SUGGESTIONS)[number]['id'];
+
+function pickByQuality(list: DirectItem[], pref: QualityPref): DirectItem | null {
+  if (!list.length) return null;
+  if (pref !== 'auto') {
+    const exact = list.find((x) => x.quality.toLowerCase() === pref);
+    if (exact) return exact;
+  }
+  for (const q of ['480p', '720p', '360p', '1080p']) {
+    const hit = list.find((x) => x.quality.toLowerCase() === q);
+    if (hit) return hit;
+  }
+  return list[0];
+}
+
 export default function AnimeDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -19,6 +52,10 @@ export default function AnimeDetailPage() {
   const [releases, setReleases] = useState<ReleaseItem[]>([]);
   const [releasesLoading, setReleasesLoading] = useState(true);
   const [activeEpFilter, setActiveEpFilter] = useState<number | null>(null);
+  const [qualityPref, setQualityPref] = useState<QualityPref>('auto');
+  const [directMap, setDirectMap] = useState<Record<number, DirectItem | null>>({});
+  const [directBusy, setDirectBusy] = useState(false);
+  const [directMsg, setDirectMsg] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +113,46 @@ export default function AnimeDetailPage() {
       else next.add(num);
       return next;
     });
+  }
+
+  async function resolveDirectEpisodes(epNumbers: number[]) {
+    if (!item || epNumbers.length === 0) return;
+    setDirectBusy(true);
+    setDirectMsg(`Resolving direct MP4 links for ${epNumbers.length} episode(s)...`);
+    const nextMap: Record<number, DirectItem | null> = { ...directMap };
+    let found = 0;
+
+    for (const num of epNumbers.sort((a, b) => a - b)) {
+      try {
+        const res = await fetch(
+          `/api/moviebox?q=${encodeURIComponent(item.title)}&type=series&season=1&episode=${num}`
+        );
+        const data = (await res.json()) as { items?: DirectItem[] };
+        const picked = pickByQuality(Array.isArray(data.items) ? data.items : [], qualityPref);
+        nextMap[num] = picked;
+        if (picked) {
+          found++;
+          const a = document.createElement('a');
+          a.href = picked.url;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.download = '';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }
+      } catch {
+        nextMap[num] = null;
+      }
+      setDirectMap({ ...nextMap });
+    }
+
+    setDirectMsg(
+      found > 0
+        ? `Ready: ${found}/${epNumbers.length} direct MP4 link(s) resolved (${qualityPref}). Click any row's MP4 link if your browser blocked popups.`
+        : 'No direct MP4 found on MovieBox for these episodes. Try Nyaa releases above.'
+    );
+    setDirectBusy(false);
   }
 
   function queueSelected() {
@@ -210,17 +287,48 @@ export default function AnimeDetailPage() {
             <button
               type="button"
               className="btn-primary"
+              disabled={selected.size === 0 || directBusy}
+              onClick={() => resolveDirectEpisodes([...selected])}
+            >
+              {directBusy ? 'Resolving MP4...' : `Download MP4 (${selected.size})`}
+            </button>
+            <button
+              type="button"
+              className="btn-outline"
               disabled={selected.size === 0}
               onClick={queueSelected}
             >
-              Download selected ({selected.size})
+              Queue torrents ({selected.size})
             </button>
           </div>
         </div>
 
+        <div className="pill-row" style={{ marginBottom: 12 }}>
+          <span className="detail-meta" style={{ margin: 0, alignSelf: 'center' }}>
+            Quality suggestion:
+          </span>
+          {QUALITY_SUGGESTIONS.map((q) => (
+            <button
+              key={q.id}
+              type="button"
+              className={`pill${qualityPref === q.id ? ' active' : ''}`}
+              onClick={() => setQualityPref(q.id)}
+            >
+              {q.label}
+            </button>
+          ))}
+        </div>
+
+        {directMsg && (
+          <p className="notice" style={{ marginBottom: 12 }}>
+            {directMsg}
+          </p>
+        )}
+
         <div className="episode-list">
           {item.episodeList.map((ep) => {
             const isChecked = selected.has(ep.number);
+            const resolved = directMap[ep.number];
             return (
               <div key={ep.number} className={`episode-row${isChecked ? ' selected' : ''}`}>
                 <input type="checkbox" checked={isChecked} onChange={() => toggleEp(ep.number)} />
@@ -228,6 +336,28 @@ export default function AnimeDetailPage() {
                 <span className="ep-title" style={{ flex: 1 }}>
                   {ep.title}
                 </span>
+                {resolved ? (
+                  <a
+                    href={resolved.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    download
+                    className="btn-primary"
+                    style={{ minHeight: 30, padding: '0 10px', fontSize: 11 }}
+                  >
+                    MP4 ({resolved.quality} · {resolved.size})
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={directBusy}
+                    style={{ minHeight: 30, padding: '0 10px', fontSize: 11 }}
+                    onClick={() => resolveDirectEpisodes([ep.number])}
+                  >
+                    MP4
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn-outline"

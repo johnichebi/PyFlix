@@ -20,7 +20,13 @@ export interface DirectDownloadItem {
   isMpd: boolean;
 }
 
-async function resolveProvider(provider: 'moviebox' | 'dramachi', q: string): Promise<DirectDownloadItem[]> {
+async function resolveProvider(
+  provider: 'moviebox' | 'dramachi',
+  q: string,
+  mediaType: 'movie' | 'series',
+  season: number,
+  episode: number
+): Promise<DirectDownloadItem[]> {
   try {
     const searchRes = await fetch(
       `${API_BASE}/api/moviebox/search?provider=${provider}&q=${encodeURIComponent(q)}&page=1`,
@@ -34,17 +40,19 @@ async function resolveProvider(provider: 'moviebox' | 'dramachi', q: string): Pr
     const items = searchData.items || [];
     if (!items.length) return [];
 
-    // Prefer movie match whose title closely matches the query.
     const qLower = q.toLowerCase();
     const best =
-      items.find((x) => x.media_type === 'movie' && (x.title || '').toLowerCase().includes(qLower)) ||
-      items.find((x) => x.media_type === 'movie') ||
+      items.find((x) => x.media_type === mediaType && (x.title || '').toLowerCase().includes(qLower)) ||
+      items.find((x) => x.media_type === mediaType) ||
       items[0];
     const idVal = typeof best.id === 'string' ? best.id : best.id?.value;
     if (!idVal) return [];
 
+    const sParam = mediaType === 'series' ? Math.max(1, season) : 0;
+    const eParam = mediaType === 'series' ? Math.max(1, episode) : 0;
+
     const streamsRes = await fetch(
-      `${API_BASE}/api/moviebox/streams?provider=${provider}&id=${encodeURIComponent(idVal)}&season=0&episode=0`,
+      `${API_BASE}/api/moviebox/streams?provider=${provider}&id=${encodeURIComponent(idVal)}&season=${sParam}&episode=${eParam}`,
       { next: { revalidate: 300 } }
     );
     if (!streamsRes.ok) return [];
@@ -85,11 +93,18 @@ async function resolveProvider(provider: 'moviebox' | 'dramachi', q: string): Pr
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const q = searchParams.get('q')?.trim() || '';
+  const typeParam = searchParams.get('type');
+  const mediaType = typeParam === 'series' ? 'series' : 'movie';
+  const season = Number(searchParams.get('season') || (mediaType === 'series' ? 1 : 0));
+  const episode = Number(searchParams.get('episode') || (mediaType === 'series' ? 1 : 0));
+
   if (!q) return NextResponse.json({ items: [] }, { status: 400 });
 
   const [mbItems, drItems] = await Promise.all([
-    resolveProvider('moviebox', q),
-    resolveProvider('dramachi', q)
+    resolveProvider('moviebox', q, mediaType, season, episode),
+    mediaType === 'movie'
+      ? resolveProvider('dramachi', q, mediaType, season, episode)
+      : Promise.resolve([])
   ]);
 
   const items = [...mbItems, ...drItems].filter((x) => !x.isMpd);
