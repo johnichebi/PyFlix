@@ -96,7 +96,7 @@ export async function GET(req: NextRequest) {
       ? `${CINEMETA}/catalog/${type}/top/genre=${encodeURIComponent(genre)}.json`
       : `${CINEMETA}/catalog/${type}/top.json`;
 
-    const res = await fetch(endpoint, { next: { revalidate: q ? 300 : 1800 } });
+    const res = await fetch(endpoint, { next: { revalidate: q ? 180 : 300 } });
     if (!res.ok) return NextResponse.json({ items: [] }, { status: 502 });
     const data = (await res.json()) as { metas?: RawMeta[] };
     let items = (data.metas || [])

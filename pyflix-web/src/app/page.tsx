@@ -121,7 +121,6 @@ export default function HomePage() {
     <>
       <section className="hero">
         <div className="hero-title">
-          <img src="/pyflix-logo.png" alt="PyFlix logo" width={40} height={40} />
           <h1>Find any movie.</h1>
         </div>
         <p className="hero-sub">Trending Nigerian movies, Hollywood, cartoons, and anime.</p>
