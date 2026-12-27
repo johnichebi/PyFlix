@@ -96,9 +96,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span>PyFlix</span>
           </Link>
           <a
-            href="https://github.com/johnichebi/PyFlix/releases/latest"
-            target="_blank"
-            rel="noopener noreferrer"
+            href="/api/download/android"
+            download="PyFlix-Android.apk"
             className="apk-btn"
             onClick={() => trackEvent('download_apk', { platform: 'android' })}
           >

@@ -1,0 +1,107 @@
+name: Build Tauri Desktop & Android Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'pyflix-app/**'
+      - '.github/workflows/tauri-release.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: pyflix-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Build Windows Installer (NSIS + MSI)
+        run: cargo tauri build --target x86_64-pc-windows-msvc
+
+      - name: Collect Windows artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release-assets | Out-Null
+          $nsis = Get-ChildItem "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($nsis) { Copy-Item $nsis.FullName "release-assets/PyFlix-Windows-Setup.exe" -Force }
+          $msi = Get-ChildItem "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/msi/*.msi" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($msi) { Copy-Item $msi.FullName "release-assets/PyFlix-Windows.msi" -Force }
+          Get-ChildItem release-assets
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pyflix-windows
+          path: pyflix-app/release-assets/*
+          if-no-files-found: error
+
+  build-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pyflix-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Setup Android SDK & NDK
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" >> $GITHUB_ENV
+          echo "NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}" >> $GITHUB_ENV
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Init & build lightweight arm64 Android APK
+        run: |
+          cargo tauri android init --ci
+          cargo tauri android build --apk --target aarch64
+          mkdir -p release-assets
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          echo "Found APK: $APK"
+          cp "$APK" release-assets/PyFlix-Android.apk
+          ls -lh release-assets/PyFlix-Android.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pyflix-android
+          path: pyflix-app/release-assets/*
+          if-no-files-found: error
+
+  publish-release:
+    needs: [build-windows, build-android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Publish direct-download assets to 'latest' release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          find artifacts -type f -exec cp {} dist/ \;
+          ls -lh dist/
+          if gh release view latest --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload latest dist/* --repo "${{ github.repository }}" --clobber
+          else
+            gh release create latest dist/* --repo "${{ github.repository }}" --title "PyFlix Latest" --notes "Direct downloads for Android APK and Windows desktop."
+          fi

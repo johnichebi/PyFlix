@@ -188,9 +188,8 @@ export function ReleaseList({
           <p>The PyFlix Android APK downloads magnets straight inside the app with a built-in torrent engine.</p>
         </div>
         <a
-          href="https://github.com/johnichebi/PyFlix/releases/latest"
-          target="_blank"
-          rel="noopener noreferrer"
+          href="/api/download/android"
+          download="PyFlix-Android.apk"
           className="btn-primary"
           style={{ minHeight: 36, padding: '0 14px', fontSize: 12 }}
           onClick={() => trackEvent('download_apk', { source: 'release_list' })}
