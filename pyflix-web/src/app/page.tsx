@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { MediaRow } from '@/components/MediaRow';
 import { trackEvent } from '@/lib/analytics';
-import { addSearchHistory, clearSearchHistory, getSearchHistory } from '@/lib/store';
-import type { MediaItem } from '@/lib/types';
+import { addSearchHistory, clearSearchHistory, getDownloads, getSearchHistory } from '@/lib/store';
+import type { MediaItem, QueuedDownload } from '@/lib/types';
 
 type HomeFilter = 'all' | 'movies' | 'nollywood' | 'cartoons' | 'anime';
 
@@ -32,6 +32,8 @@ export default function HomePage() {
   const [query, setQuery] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
   const [history, setHistory] = useState<string[]>([]);
+  const [recentDownloads, setRecentDownloads] = useState<QueuedDownload[]>([]);
+  const [spotBusy, setSpotBusy] = useState(false);
   const [filter, setFilter] = useState<HomeFilter>('all');
 
   const [trendingMovies, setTrendingMovies] = useState<MediaItem[]>([]);
@@ -96,6 +98,7 @@ export default function HomePage() {
 
   useEffect(() => {
     setHistory(getSearchHistory());
+    setRecentDownloads(getDownloads().slice(0, 6));
     loadHome();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
@@ -112,6 +115,36 @@ export default function HomePage() {
     const trimmed = query.trim();
     if (trimmed) loadSearch(trimmed);
     else loadHome();
+  }
+
+  async function downloadSpotlightBest() {
+    if (!spotlight || spotBusy) return;
+    setSpotBusy(true);
+    try {
+      const res = await fetch(`/api/moviebox?q=${encodeURIComponent(spotlight.title)}`);
+      const data = (await res.json()) as { items?: { url: string; quality: string }[] };
+      const list = Array.isArray(data.items) ? data.items : [];
+      const best =
+        list.find((x) => x.quality === '720p') ||
+        list.find((x) => x.quality === '480p') ||
+        list[0];
+      if (best?.url) {
+        const a = document.createElement('a');
+        a.href = best.url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.download = '';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        return;
+      }
+      window.location.href = `/movie/${spotlight.id}`;
+    } catch {
+      window.location.href = `/movie/${spotlight.id}`;
+    } finally {
+      setSpotBusy(false);
+    }
   }
 
   const show = (section: Exclude<HomeFilter, 'all'>) => filter === 'all' || filter === section;
@@ -219,8 +252,16 @@ export default function HomePage() {
             </p>
             {spotlight.overview && <p className="spotlight-desc">{spotlight.overview}</p>}
             <div className="pill-row">
-              <Link href={`/movie/${spotlight.id}`} className="btn-primary">
-                Open &amp; Download
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={spotBusy}
+                onClick={downloadSpotlightBest}
+              >
+                {spotBusy ? 'Finding MP4...' : 'Download Best (MP4)'}
+              </button>
+              <Link href={`/movie/${spotlight.id}`} className="btn-outline">
+                Details
               </Link>
               <Link href="/genre" className="btn-outline">
                 Browse Genres
@@ -238,6 +279,33 @@ export default function HomePage() {
           <SkeletonRow title="Nollywood & Nigerian" />
           <SkeletonRow title="Trending Anime" />
         </>
+      )}
+
+      {!loading && !activeQuery && filter === 'all' && recentDownloads.length > 0 && (
+        <section className="row-section">
+          <div className="row-head">
+            <h2>Continue / Recently Downloaded</h2>
+            <Link href="/downloads" className="row-action">
+              View all →
+            </Link>
+          </div>
+          <div className="poster-scroll">
+            {recentDownloads.map((d) => (
+              <Link key={d.id} href="/downloads" className="poster-card">
+                <div className="poster-media-wrap">
+                  {d.posterUrl ? (
+                    <img className="poster-thumb" src={d.posterUrl} alt={d.title} loading="lazy" />
+                  ) : (
+                    <div className="skeleton-poster" />
+                  )}
+                  <span className="poster-mp4-badge">{d.quality || d.source}</span>
+                </div>
+                <span className="poster-title">{d.title}</span>
+                <span className="poster-meta">{d.kind}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
       )}
 
       {!loading && (activeQuery || show('movies')) && trendingMovies.length > 0 && (

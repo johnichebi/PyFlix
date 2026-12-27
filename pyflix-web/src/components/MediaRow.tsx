@@ -6,13 +6,15 @@ export function MediaRow({
   items,
   actionHref,
   actionLabel,
-  scroll = false
+  scroll = false,
+  badgeLabel = 'MP4'
 }: {
   title: string;
   items: MediaItem[];
   actionHref?: string;
   actionLabel?: string;
   scroll?: boolean;
+  badgeLabel?: string | null;
 }) {
   return (
     <section className="row-section">
@@ -30,7 +32,10 @@ export function MediaRow({
           const meta = [item.year, item.rating ? `★ ${item.rating}` : null].filter(Boolean).join(' · ');
           return (
             <Link key={`${item.kind}-${item.id}`} href={href} className="poster-card">
-              <img className="poster-thumb" src={item.posterUrl || ''} alt={item.title} loading="lazy" />
+              <div className="poster-media-wrap">
+                <img className="poster-thumb" src={item.posterUrl || ''} alt={item.title} loading="lazy" />
+                {badgeLabel && <span className="poster-mp4-badge">{badgeLabel}</span>}
+              </div>
               <span className="poster-title">{item.title}</span>
               {meta && <span className="poster-meta">{meta}</span>}
             </Link>

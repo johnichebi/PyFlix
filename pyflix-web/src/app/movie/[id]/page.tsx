@@ -27,6 +27,7 @@ export default function MovieDetailPage() {
   const [releasesLoading, setReleasesLoading] = useState(true);
   const [directItems, setDirectItems] = useState<DirectItem[]>([]);
   const [directLoading, setDirectLoading] = useState(true);
+  const [showTorrents, setShowTorrents] = useState(false);
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -184,6 +185,23 @@ export default function MovieDetailPage() {
                     download
                     className="btn-primary"
                     style={{ minHeight: 36, padding: '0 14px', fontSize: 12 }}
+                    onClick={() =>
+                      addDownloads([
+                        {
+                          id: d.id,
+                          title: d.title,
+                          source: d.provider,
+                          kind: 'movie',
+                          posterUrl: item.posterUrl,
+                          addedAt: Date.now(),
+                          status: 'ready',
+                          magnetUrl: null,
+                          torrentUrl: null,
+                          quality: d.quality,
+                          size: d.size
+                        }
+                      ])
+                    }
                   >
                     Download ({d.quality})
                   </a>
@@ -196,15 +214,24 @@ export default function MovieDetailPage() {
 
       <section className="detail-section">
         <div className="detail-section-head">
-          <h2>Downloads {releaseSource ? `(${releaseSource})` : ''}</h2>
+          <h2>More sources (Torrents)</h2>
+          <button
+            type="button"
+            className="btn-outline"
+            onClick={() => setShowTorrents((v) => !v)}
+          >
+            {showTorrents ? 'Hide torrents' : `Show torrents (${releases.length})`}
+          </button>
         </div>
-        <ReleaseList
-          items={releases}
-          kind="movie"
-          posterUrl={item.posterUrl}
-          loading={releasesLoading}
-          emptyText="No public releases found for this title yet. Try again later or open it in the desktop/Android app."
-        />
+        {showTorrents && (
+          <ReleaseList
+            items={releases}
+            kind="movie"
+            posterUrl={item.posterUrl}
+            loading={releasesLoading}
+            emptyText="No public torrent releases found for this title yet."
+          />
+        )}
       </section>
 
       {item.cast.length > 0 && (

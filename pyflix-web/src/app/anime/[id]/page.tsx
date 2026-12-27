@@ -56,6 +56,8 @@ export default function AnimeDetailPage() {
   const [directMap, setDirectMap] = useState<Record<number, DirectItem | null>>({});
   const [directBusy, setDirectBusy] = useState(false);
   const [directMsg, setDirectMsg] = useState<string | null>(null);
+  const [showTorrents, setShowTorrents] = useState(false);
+  const [activeRange, setActiveRange] = useState<number>(0);
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -253,21 +255,32 @@ export default function AnimeDetailPage() {
       <section className="detail-section">
         <div className="detail-section-head">
           <h2>
-            Downloads (Nyaa){activeEpFilter ? ` · Episode ${String(activeEpFilter).padStart(2, '0')}` : ''}
+            More sources (Torrents){activeEpFilter ? ` · Episode ${String(activeEpFilter).padStart(2, '0')}` : ''}
           </h2>
-          {activeEpFilter && (
-            <button type="button" className="btn-outline" onClick={() => loadReleases(item.title, null)}>
-              Show all
+          <div className="pill-row">
+            {activeEpFilter && (
+              <button type="button" className="btn-outline" onClick={() => loadReleases(item.title, null)}>
+                Show all
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn-outline"
+              onClick={() => setShowTorrents((v) => !v)}
+            >
+              {showTorrents ? 'Hide torrents' : `Show torrents (${releases.length})`}
             </button>
-          )}
+          </div>
         </div>
-        <ReleaseList
-          items={releases}
-          kind="anime"
-          posterUrl={item.posterUrl}
-          loading={releasesLoading}
-          emptyText="No anime releases found on Nyaa for this title yet."
-        />
+        {showTorrents && (
+          <ReleaseList
+            items={releases}
+            kind="anime"
+            posterUrl={item.posterUrl}
+            loading={releasesLoading}
+            emptyText="No anime releases found on Nyaa for this title yet."
+          />
+        )}
       </section>
 
       <section className="detail-section">
@@ -325,8 +338,31 @@ export default function AnimeDetailPage() {
           </p>
         )}
 
+        {item.episodeList.length > 12 && (
+          <div className="pill-row" style={{ marginBottom: 12 }}>
+            {Array.from({ length: Math.ceil(item.episodeList.length / 12) }).map((_, idx) => {
+              const start = idx * 12 + 1;
+              const end = Math.min((idx + 1) * 12, item.episodeList.length);
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  className={`pill${activeRange === idx ? ' active' : ''}`}
+                  onClick={() => {
+                    setActiveRange(idx);
+                    const slice = item.episodeList.slice(idx * 12, (idx + 1) * 12).map((e) => e.number);
+                    setSelected(new Set(slice));
+                  }}
+                >
+                  {start}–{end}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         <div className="episode-list">
-          {item.episodeList.map((ep) => {
+          {item.episodeList.slice(activeRange * 12, (activeRange + 1) * 12).map((ep) => {
             const isChecked = selected.has(ep.number);
             const resolved = directMap[ep.number];
             return (
