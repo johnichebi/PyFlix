@@ -2,13 +2,30 @@
 
 import { useEffect, useState } from 'react';
 import { trackEvent } from '@/lib/analytics';
-import { addDownloads, clearDownloads, getDownloads, removeDownload } from '@/lib/store';
-import type { QueuedDownload, ReleaseItem } from '@/lib/types';
+import { clearDownloads, getDownloads, removeDownload } from '@/lib/store';
+import type { QueuedDownload } from '@/lib/types';
+
+interface DirectItem {
+  id: string;
+  title: string;
+  quality: string;
+  size: string;
+  provider: string;
+  url: string;
+}
+
+function cleanSearchTitle(raw: string): string {
+  return raw
+    .replace(/\s*Episode\s*\d+.*$/i, '')
+    .replace(/[_\s]+(360p|480p|540p|720p|1080p|2160p|4k).*$/i, '')
+    .replace(/_/g, ' ')
+    .trim();
+}
 
 export default function DownloadsPage() {
   const [items, setItems] = useState<QueuedDownload[]>([]);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [resolvedLinks, setResolvedLinks] = useState<Record<string, DirectItem>>({});
   const [feedback, setFeedback] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -18,53 +35,40 @@ export default function DownloadsPage() {
     return () => window.removeEventListener('pyflix:downloads-changed', sync);
   }, []);
 
-  async function resolveMissingLink(item: QueuedDownload) {
+  async function findDirectLink(item: QueuedDownload) {
     setResolvingId(item.id);
     setFeedback((prev) => ({ ...prev, [item.id]: '' }));
     try {
       const epMatch = item.title.match(/Episode\s*(\d+)/i);
-      const cleanTitle = item.title.replace(/\s*Episode\s*\d+.*$/i, '').trim();
-      const qs = new URLSearchParams({
-        kind: item.kind === 'anime' ? 'anime' : 'movie',
-        q: cleanTitle
-      });
-      if (epMatch) qs.set('episode', epMatch[1]);
+      const q = cleanSearchTitle(item.title);
+      const qs = new URLSearchParams({ q });
+      if (item.kind === 'anime') {
+        qs.set('type', 'series');
+        qs.set('season', '1');
+        qs.set('episode', epMatch ? epMatch[1] : '1');
+      }
 
-      const res = await fetch(`/api/releases?${qs.toString()}`);
-      const data = (await res.json()) as { items?: ReleaseItem[]; source?: string };
-      const best = data.items?.[0];
+      const res = await fetch(`/api/moviebox?${qs.toString()}`);
+      const data = (await res.json()) as { items?: DirectItem[] };
+      const list = Array.isArray(data.items) ? data.items : [];
+      const best =
+        (item.quality && list.find((x) => x.quality.toLowerCase() === item.quality?.toLowerCase())) ||
+        list[0];
+
       if (!best) {
-        setFeedback((prev) => ({ ...prev, [item.id]: 'No public magnet or torrent found for this title yet.' }));
+        setFeedback((prev) => ({ ...prev, [item.id]: `No direct MP4/MKV link found for "${q}".` }));
         return;
       }
 
-      const updated: QueuedDownload = {
-        ...item,
-        source: best.tracker,
-        status: 'ready',
-        magnetUrl: best.magnetUrl,
-        torrentUrl: best.torrentUrl,
-        quality: best.quality,
-        size: best.size
-      };
-      removeDownload(item.id);
-      setItems(addDownloads([updated]));
-      setFeedback((prev) => ({ ...prev, [item.id]: `Resolved ${best.quality} release (${best.size}) from ${best.tracker}.` }));
+      setResolvedLinks((prev) => ({ ...prev, [item.id]: best }));
+      setFeedback((prev) => ({
+        ...prev,
+        [item.id]: `Ready: ${best.quality} (${best.size}) from ${best.provider}.`
+      }));
     } catch {
-      setFeedback((prev) => ({ ...prev, [item.id]: 'Could not reach release resolver. Try again.' }));
+      setFeedback((prev) => ({ ...prev, [item.id]: 'Could not reach MovieBox backend. Try again.' }));
     } finally {
       setResolvingId(null);
-    }
-  }
-
-  async function copyMagnet(item: QueuedDownload) {
-    if (!item.magnetUrl) return;
-    try {
-      await navigator.clipboard.writeText(item.magnetUrl);
-      setCopiedId(item.id);
-      setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1800);
-    } catch {
-      // Ignore clipboard failures on restricted contexts.
     }
   }
 
@@ -111,11 +115,11 @@ export default function DownloadsPage() {
       </div>
 
       {items.length === 0 ? (
-        <p className="notice">Open any movie or anime from Home to pick a release and save it here.</p>
+        <p className="notice">Open any movie or anime from Home to download or save it here.</p>
       ) : (
         <div className="list-stack">
           {items.map((item) => {
-            const hasLink = Boolean(item.magnetUrl || item.torrentUrl);
+            const direct = resolvedLinks[item.id];
             const isResolving = resolvingId === item.id;
             return (
               <div key={item.id} className="release-row download-card">
@@ -124,10 +128,10 @@ export default function DownloadsPage() {
                   <div className="list-info">
                     <strong>{item.title}</strong>
                     <p>
-                      {item.kind} · {item.source}
-                      {item.quality ? ` · ${item.quality}` : ''}
-                      {item.size ? ` · ${item.size}` : ''}
-                      {` · ${hasLink ? 'Link ready' : 'Needs link'}`}
+                      {item.kind} · {direct ? direct.provider : item.source}
+                      {direct ? ` · ${direct.quality}` : item.quality ? ` · ${item.quality}` : ''}
+                      {direct ? ` · ${direct.size}` : item.size ? ` · ${item.size}` : ''}
+                      {` · ${direct ? 'Ready' : 'Saved'}`}
                     </p>
                   </div>
                 </div>
@@ -137,47 +141,27 @@ export default function DownloadsPage() {
                 )}
 
                 <div className="release-actions">
-                  {!hasLink && (
+                  {direct ? (
+                    <a
+                      href={direct.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      referrerPolicy="no-referrer"
+                      download
+                      className="btn-primary"
+                      style={{ minHeight: 34, padding: '0 14px', fontSize: 12 }}
+                    >
+                      Download MP4 ({direct.quality})
+                    </a>
+                  ) : (
                     <button
                       type="button"
                       className="btn-primary"
                       style={{ minHeight: 34, padding: '0 12px', fontSize: 12 }}
                       disabled={isResolving}
-                      onClick={() => resolveMissingLink(item)}
+                      onClick={() => findDirectLink(item)}
                     >
-                      {isResolving ? 'Finding link...' : 'Find link'}
-                    </button>
-                  )}
-                  {item.torrentUrl && (
-                    <a
-                      href={item.torrentUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn-primary"
-                      style={{ minHeight: 34, padding: '0 12px', fontSize: 12 }}
-                      onClick={() => trackEvent('click_torrent', { title: item.title, source: item.source })}
-                    >
-                      Download .torrent
-                    </a>
-                  )}
-                  {item.magnetUrl && (
-                    <a
-                      href={item.magnetUrl}
-                      className={item.torrentUrl ? 'btn-outline' : 'btn-primary'}
-                      style={{ minHeight: 34, padding: '0 12px', fontSize: 12 }}
-                      onClick={() => trackEvent('click_magnet', { title: item.title, source: item.source })}
-                    >
-                      Open Magnet
-                    </a>
-                  )}
-                  {item.magnetUrl && (
-                    <button
-                      type="button"
-                      className="btn-outline"
-                      style={{ minHeight: 34, padding: '0 12px', fontSize: 12 }}
-                      onClick={() => copyMagnet(item)}
-                    >
-                      {copiedId === item.id ? 'Copied' : 'Copy'}
+                      {isResolving ? 'Getting link...' : 'Get Direct MP4'}
                     </button>
                   )}
                   <button
