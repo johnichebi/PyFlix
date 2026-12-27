@@ -133,6 +133,7 @@ export default function HomePage() {
         a.href = best.url;
         a.target = '_blank';
         a.rel = 'noopener noreferrer';
+        a.referrerPolicy = 'no-referrer';
         a.download = '';
         document.body.appendChild(a);
         a.click();

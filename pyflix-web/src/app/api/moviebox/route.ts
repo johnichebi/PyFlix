@@ -53,7 +53,7 @@ async function resolveProvider(
 
     const streamsRes = await fetch(
       `${API_BASE}/api/moviebox/streams?provider=${provider}&id=${encodeURIComponent(idVal)}&season=${sParam}&episode=${eParam}`,
-      { next: { revalidate: 300 } }
+      { cache: 'no-store' }
     );
     if (!streamsRes.ok) return [];
     const streamsData = (await streamsRes.json()) as {

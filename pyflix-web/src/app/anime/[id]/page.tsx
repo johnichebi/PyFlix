@@ -138,6 +138,7 @@ export default function AnimeDetailPage() {
           a.href = picked.url;
           a.target = '_blank';
           a.rel = 'noopener noreferrer';
+          a.referrerPolicy = 'no-referrer';
           a.download = '';
           document.body.appendChild(a);
           a.click();
@@ -377,6 +378,7 @@ export default function AnimeDetailPage() {
                     href={resolved.url}
                     target="_blank"
                     rel="noopener noreferrer"
+                    referrerPolicy="no-referrer"
                     download
                     className="btn-primary"
                     style={{ minHeight: 30, padding: '0 10px', fontSize: 11 }}

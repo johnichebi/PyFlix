@@ -182,6 +182,7 @@ export default function MovieDetailPage() {
                     href={d.url}
                     target="_blank"
                     rel="noopener noreferrer"
+                    referrerPolicy="no-referrer"
                     download
                     className="btn-primary"
                     style={{ minHeight: 36, padding: '0 14px', fontSize: 12 }}
