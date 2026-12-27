@@ -107,6 +107,17 @@ export async function GET(req: NextRequest) {
       : Promise.resolve([])
   ]);
 
-  const items = [...mbItems, ...drItems].filter((x) => !x.isMpd);
+  const items = [...drItems, ...mbItems]
+    .filter((x) => !x.isMpd)
+    .map((x) => {
+      if (x.provider === 'moviebox') {
+        const fname = `${x.title}_${x.quality}`.replace(/[^a-zA-Z0-9._ -]/g, '');
+        return {
+          ...x,
+          url: `/api/moviebox/stream?url=${encodeURIComponent(x.url)}&name=${encodeURIComponent(fname)}`
+        };
+      }
+      return x;
+    });
   return NextResponse.json({ items, source: API_BASE });
 }
