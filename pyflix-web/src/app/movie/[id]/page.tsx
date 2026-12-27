@@ -8,6 +8,16 @@ import { slugifyGenre } from '@/lib/genres';
 import { addDownloads, isBookmarked, toggleBookmark } from '@/lib/store';
 import type { MovieDetail, ReleaseItem } from '@/lib/types';
 
+interface DirectItem {
+  id: string;
+  title: string;
+  quality: string;
+  size: string;
+  provider: string;
+  url: string;
+  codec: string | null;
+}
+
 export default function MovieDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -15,6 +25,8 @@ export default function MovieDetailPage() {
   const [releases, setReleases] = useState<ReleaseItem[]>([]);
   const [releaseSource, setReleaseSource] = useState('');
   const [releasesLoading, setReleasesLoading] = useState(true);
+  const [directItems, setDirectItems] = useState<DirectItem[]>([]);
+  const [directLoading, setDirectLoading] = useState(true);
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +45,15 @@ export default function MovieDetailPage() {
         setSaved(isBookmarked(movie.kind, movie.id));
 
         const q = `${movie.title}${movie.year ? ` ${movie.year}` : ''}`;
+        setDirectLoading(true);
+        fetch(`/api/moviebox?q=${encodeURIComponent(movie.title)}`)
+          .then((r) => r.json())
+          .then((mb) => {
+            setDirectItems(Array.isArray(mb.items) ? mb.items : []);
+          })
+          .catch(() => setDirectItems([]))
+          .finally(() => setDirectLoading(false));
+
         setReleasesLoading(true);
         fetch(`/api/releases?kind=movie&id=${encodeURIComponent(movie.id)}&q=${encodeURIComponent(q)}`)
           .then((r) => r.json())
@@ -125,6 +146,52 @@ export default function MovieDetailPage() {
             </a>
           </div>
         </div>
+      </section>
+
+      <section className="detail-section">
+        <div className="detail-section-head">
+          <h2>Direct Downloads (MP4 / MKV)</h2>
+        </div>
+        {directLoading ? (
+          <p className="notice">Checking MovieBox &amp; Dramachi direct downloads…</p>
+        ) : directItems.length === 0 ? (
+          <p className="notice">No direct MP4/MKV mirrors found yet for this title. Use the releases below.</p>
+        ) : (
+          <div className="list-stack">
+            {directItems.map((d) => (
+              <div key={d.id} className="release-row">
+                <div className="list-info">
+                  <strong>{d.title}</strong>
+                  <p className="release-meta-line">
+                    <span className="health-dot health-good" />
+                    <span className="quality-tag">{d.quality}</span>
+                    <span>{d.size}</span>
+                    <span>·</span>
+                    <span>{d.provider}</span>
+                    {d.codec ? (
+                      <>
+                        <span>·</span>
+                        <span>{d.codec}</span>
+                      </>
+                    ) : null}
+                  </p>
+                </div>
+                <div className="release-actions">
+                  <a
+                    href={d.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    download
+                    className="btn-primary"
+                    style={{ minHeight: 36, padding: '0 14px', fontSize: 12 }}
+                  >
+                    Download ({d.quality})
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="detail-section">
