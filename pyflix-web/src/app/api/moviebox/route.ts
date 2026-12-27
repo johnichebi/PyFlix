@@ -114,7 +114,7 @@ export async function GET(req: NextRequest) {
         const fname = `${x.title}_${x.quality}`.replace(/[^a-zA-Z0-9._ -]/g, '');
         return {
           ...x,
-          url: `/api/moviebox/stream?url=${encodeURIComponent(x.url)}&name=${encodeURIComponent(fname)}`
+          url: `${API_BASE}/api/moviebox/stream?url=${encodeURIComponent(x.url)}&name=${encodeURIComponent(fname)}`
         };
       }
       return x;
