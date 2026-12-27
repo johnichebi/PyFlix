@@ -13,38 +13,42 @@ export default function GuidePage() {
       <div className="list-stack" style={{ gap: 14 }}>
         <div className="notice">
           <strong style={{ color: 'var(--text)', display: 'block', marginBottom: 6 }}>
-            1. Zero API keys required to browse
+            1. Zero API keys required
           </strong>
-          Movies, Nollywood, and TV shows load live from <strong>Cinemeta</strong>. Anime and full episode
-          lists load live from <strong>AniList GraphQL</strong>. Open <Link href="/" style={{ textDecoration: 'underline' }}>Home</Link> or{' '}
-          <Link href="/discover" style={{ textDecoration: 'underline' }}>Discover</Link> and start searching immediately.
+          Movies, Nollywood hits, and cartoons load live from <strong>Cinemeta</strong>. Anime and full episode
+          lists load live from <strong>AniList</strong> (with automatic <strong>Kitsu</strong> fallback). Open{' '}
+          <Link href="/" style={{ textDecoration: 'underline' }}>Home</Link> or{' '}
+          <Link href="/genre" style={{ textDecoration: 'underline' }}>Genre</Link> to start browsing immediately.
         </div>
 
         <div className="notice">
           <strong style={{ color: 'var(--text)', display: 'block', marginBottom: 6 }}>
-            2. Anime sources (Senpwai Extensions)
+            2. Direct MP4 &amp; MKV downloads
           </strong>
-          Visit <Link href="/settings" style={{ textDecoration: 'underline' }}>Settings</Link> to view and enable
-          extensions (<code>AnimeHeaven</code>, <code>AnimePahe</code>, <code>Nyaa</code>, <code>TokyoInsider</code>).
-          Open any anime title to pick a source, multi-select episodes, and send them to Downloads.
+          PyFlix connects to the shared <strong>MovieBox-TUI</strong> backend (<code>Dramachi</code>,{' '}
+          <code>MovieBox</code>, <code>4KHDHub</code>) for direct, resumable video downloads (<code>HTTP 206</code>)
+          with zero torrent client required. On anime pages, pick a quality suggestion and multi-select episode ranges
+          (<code>1–12</code>, <code>13–24</code>) to download in bulk.
         </div>
 
         <div className="notice">
           <strong style={{ color: 'var(--text)', display: 'block', marginBottom: 6 }}>
-            3. Native downloading (Tauri v2 Desktop &amp; Android)
+            3. Optional torrent backup
           </strong>
-          Browsers cannot directly run torrent clients or bypass third-party CORS restrictions. The lightweight{' '}
-          <strong>PyFlix Tauri v2</strong> app embeds <strong>MovieBox-TUI</strong> providers (<code>MovieBox</code>,{' '}
-          <code>4KHDHub</code>, <code>Dramachi</code>, Stremio addons) and a native Rust HTTP relay so requests run
-          directly on your device with zero CORS.
+          Need a specific BluRay or batch release? Open <strong>More sources (Torrents)</strong> on any movie or anime
+          page to grab <code>Torrentio</code>, <code>ApiBay</code>, or <code>Nyaa</code> magnet links for external apps.
         </div>
 
         <div className="notice">
           <strong style={{ color: 'var(--text)', display: 'block', marginBottom: 6 }}>
-            4. Bookmarks &amp; Downloads queue
+            4. Lightweight Desktop &amp; Android apps (Tauri v2)
           </strong>
-          Your saved titles and queued episodes are stored locally in your browser/app storage so you never lose
-          your list when refreshing or switching tabs.
+          One single UI runs everywhere — <strong>11.75 MB Android APK</strong> and <strong>~2–3 MB Windows installer</strong>.
+          Download the Android app directly with{' '}
+          <a href="/api/download/android" download="PyFlix-Android.apk" style={{ textDecoration: 'underline' }}>
+            Download APK
+          </a>{' '}
+          (no GitHub page redirect).
         </div>
       </div>
     </>

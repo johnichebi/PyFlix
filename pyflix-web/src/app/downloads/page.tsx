@@ -93,16 +93,15 @@ export default function DownloadsPage() {
 
       <div className="apk-callout" style={{ marginBottom: 16 }}>
         <div className="list-info">
-          <strong>In-app downloading is built into PyFlix Android</strong>
+          <strong>Direct MP4 &amp; MKV downloads on Web, Windows &amp; Android</strong>
           <p>
-            On web, click <strong>Open Magnet</strong> or <strong>.torrent</strong> to use qBittorrent / LibreTorrent.
-            On Android, the APK downloads directly inside the app into <code>Downloads/PyFlix/</code>.
+            Movies and anime download directly from <strong>Dramachi &amp; MovieBox</strong> with pause/resume support.
+            Get the lightweight <strong>11.75 MB</strong> Android APK for the exact same app experience on your phone.
           </p>
         </div>
         <a
-          href="https://github.com/johnichebi/PyFlix/releases/latest"
-          target="_blank"
-          rel="noopener noreferrer"
+          href="/api/download/android"
+          download="PyFlix-Android.apk"
           className="btn-primary"
           style={{ minHeight: 36, padding: '0 14px', fontSize: 12 }}
           onClick={() => trackEvent('download_apk', { source: 'downloads_page' })}
