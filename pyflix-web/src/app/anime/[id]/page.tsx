@@ -4,8 +4,16 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { ReleaseList } from '@/components/ReleaseList';
+import { SubtitleNoticeModal, useSubtitleLanguage } from '@/components/SubtitleNoticeModal';
+import { triggerUrlDownload } from '@/lib/browserDownload';
 import { slugifyGenre } from '@/lib/genres';
 import { addDownloads, getEnabledExtensions, isBookmarked, toggleBookmark } from '@/lib/store';
+import {
+  dismissSubtitleNotice,
+  downloadSubtitle,
+  isSubtitleNoticeDismissed,
+  shouldIncludeSubtitle
+} from '@/lib/subtitles';
 import type { AnimeDetail, ReleaseItem, SenpwaiExtension } from '@/lib/types';
 
 interface DirectItem {
@@ -16,7 +24,12 @@ interface DirectItem {
   provider: string;
   url: string;
   codec: string | null;
+  filename: string | null;
 }
+
+type PendingDownload =
+  | { kind: 'episode'; episode: number; resolved: DirectItem | null }
+  | { kind: 'bulk'; episodes: number[] };
 
 const QUALITY_SUGGESTIONS = [
   { id: 'auto', label: 'Auto (Recommended)' },
@@ -56,6 +69,9 @@ export default function AnimeDetailPage() {
   const [directMap, setDirectMap] = useState<Record<number, DirectItem | null>>({});
   const [directBusy, setDirectBusy] = useState(false);
   const [directMsg, setDirectMsg] = useState<string | null>(null);
+  const [subBusy, setSubBusy] = useState<number | null>(null);
+  const [subtitleLang, setSubtitleLang] = useSubtitleLanguage();
+  const [pendingDownload, setPendingDownload] = useState<PendingDownload | null>(null);
   const [showTorrents, setShowTorrents] = useState(false);
   const [activeRange, setActiveRange] = useState<number>(0);
   const [saved, setSaved] = useState(false);
@@ -117,45 +133,176 @@ export default function AnimeDetailPage() {
     });
   }
 
-  async function resolveDirectEpisodes(epNumbers: number[]) {
+  async function fetchDirectEpisode(num: number): Promise<DirectItem | null> {
+    if (!item) return null;
+    try {
+      const qs = new URLSearchParams({
+        q: item.title,
+        type: 'series',
+        season: '1',
+        episode: String(num),
+        show: item.title,
+        anime: '1'
+      });
+      if (item.year && /^\d{4}$/.test(item.year)) qs.set('year', item.year);
+      const res = await fetch(`/api/moviebox?${qs.toString()}`);
+      const data = (await res.json()) as { items?: DirectItem[] };
+      return pickByQuality(Array.isArray(data.items) ? data.items : [], qualityPref);
+    } catch {
+      return null;
+    }
+  }
+
+  async function resolveDirectEpisodes(epNumbers: number[], includeSubtitle: boolean) {
     if (!item || epNumbers.length === 0) return;
     setDirectBusy(true);
-    setDirectMsg(`Resolving direct MP4 links for ${epNumbers.length} episode(s)...`);
+    const episodes = [...epNumbers].sort((a, b) => a - b);
     const nextMap: Record<number, DirectItem | null> = { ...directMap };
     let found = 0;
+    let subtitles = 0;
 
-    for (const num of epNumbers.sort((a, b) => a - b)) {
-      try {
-        const res = await fetch(
-          `/api/moviebox?q=${encodeURIComponent(item.title)}&type=series&season=1&episode=${num}`
-        );
-        const data = (await res.json()) as { items?: DirectItem[] };
-        const picked = pickByQuality(Array.isArray(data.items) ? data.items : [], qualityPref);
-        nextMap[num] = picked;
-        if (picked) {
-          found++;
-          const a = document.createElement('a');
-          a.href = picked.url;
-          a.target = '_blank';
-          a.rel = 'noopener noreferrer';
-          a.referrerPolicy = 'no-referrer';
-          a.download = '';
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
+    for (let index = 0; index < episodes.length; index++) {
+      const num = episodes[index];
+      setDirectMsg(
+        `Episode ${String(num).padStart(2, '0')}: downloading ${
+          includeSubtitle ? 'video and subtitle' : 'video'
+        } (${index + 1}/${episodes.length})...`
+      );
+      const picked = await fetchDirectEpisode(num);
+      nextMap[num] = picked;
+      if (picked) {
+        found++;
+        triggerUrlDownload(picked.url, picked.filename);
+        if (includeSubtitle && picked.filename) {
+          const result = await downloadSubtitle({
+            title: item.title,
+            type: 'series',
+            season: 1,
+            episode: num,
+            year: item.year,
+            filename: picked.filename,
+            lang: subtitleLang
+          });
+          if (result.ok) subtitles++;
         }
-      } catch {
-        nextMap[num] = null;
       }
       setDirectMap({ ...nextMap });
     }
 
-    setDirectMsg(
-      found > 0
-        ? `Ready: ${found}/${epNumbers.length} direct MP4 link(s) resolved (${qualityPref}). Click any row's MP4 link if your browser blocked popups.`
-        : 'No direct MP4 found on MovieBox for these episodes. Try Nyaa releases above.'
-    );
+    if (found === 0) {
+      setDirectMsg('No direct MP4 found on MovieBox for these episodes. Try Nyaa releases above.');
+    } else if (!includeSubtitle) {
+      setDirectMsg(`Started ${found}/${episodes.length} video download(s).`);
+    } else if (subtitles === found) {
+      setDirectMsg(`Started ${found}/${episodes.length} video download(s) and saved ${subtitles} subtitle(s).`);
+    } else {
+      setDirectMsg(
+        `Started ${found}/${episodes.length} video download(s) and saved ${subtitles} subtitle(s). ${found - subtitles} episode(s) did not get a subtitle.`
+      );
+    }
     setDirectBusy(false);
+  }
+
+  async function handleEpisodeDownload(epNum: number, resolved: DirectItem, includeSubtitle: boolean) {
+    if (!item) return;
+    const epLabel = String(epNum).padStart(2, '0');
+    triggerUrlDownload(resolved.url, resolved.filename);
+
+    if (!includeSubtitle) {
+      setDirectMsg(`Episode ${epLabel}: video download started.`);
+      return;
+    }
+
+    if (!resolved.filename) {
+      setDirectMsg(`Episode ${epLabel}: video download started, but this link has no subtitle support.`);
+      return;
+    }
+
+    setSubBusy(epNum);
+    setDirectMsg(`Episode ${epLabel}: video download started. Fetching the subtitle...`);
+
+    const result = await downloadSubtitle({
+      title: item.title,
+      type: 'series',
+      season: 1,
+      episode: epNum,
+      year: item.year,
+      filename: resolved.filename,
+      lang: subtitleLang
+    });
+
+    setDirectMsg(
+      result.ok
+        ? `Episode ${epLabel}: video download started and subtitle saved: ${result.filename}`
+        : `Episode ${epLabel}: video download started, but the subtitle failed: ${result.error}`
+    );
+    setSubBusy(null);
+  }
+
+  async function downloadEpisodeCombined(
+    epNum: number,
+    existing: DirectItem | null | undefined,
+    includeSubtitle: boolean
+  ) {
+    if (!item) return;
+    let resolved = existing || directMap[epNum] || null;
+
+    if (!resolved) {
+      setDirectBusy(true);
+      setDirectMsg(`Resolving direct MP4 link for Episode ${String(epNum).padStart(2, '0')}…`);
+      resolved = await fetchDirectEpisode(epNum);
+      setDirectMap((prev) => ({ ...prev, [epNum]: resolved }));
+      setDirectBusy(false);
+    }
+
+    if (!resolved) {
+      setDirectMsg(
+        `No direct MP4 found on MovieBox for Episode ${String(epNum).padStart(2, '0')}. Try Nyaa releases below.`
+      );
+      return;
+    }
+
+    await handleEpisodeDownload(epNum, resolved, includeSubtitle);
+  }
+
+  function requestEpisodeDownload(epNum: number, existing?: DirectItem | null) {
+    if (isSubtitleNoticeDismissed()) {
+      void downloadEpisodeCombined(epNum, existing, shouldIncludeSubtitle());
+      return;
+    }
+    setPendingDownload({
+      kind: 'episode',
+      episode: epNum,
+      resolved: existing || directMap[epNum] || null
+    });
+  }
+
+  function requestBulkDownload() {
+    if (selected.size === 0) return;
+    const episodes = [...selected].sort((a, b) => a - b);
+    if (isSubtitleNoticeDismissed()) {
+      void resolveDirectEpisodes(episodes, shouldIncludeSubtitle());
+      return;
+    }
+    setPendingDownload({ kind: 'bulk', episodes });
+  }
+
+  async function confirmPendingDownload({
+    dontShowAgain,
+    includeSubtitle
+  }: {
+    dontShowAgain: boolean;
+    includeSubtitle: boolean;
+  }) {
+    if (dontShowAgain) dismissSubtitleNotice(includeSubtitle);
+    const pending = pendingDownload;
+    setPendingDownload(null);
+    if (!pending) return;
+    if (pending.kind === 'bulk') {
+      await resolveDirectEpisodes(pending.episodes, includeSubtitle);
+      return;
+    }
+    await downloadEpisodeCombined(pending.episode, pending.resolved, includeSubtitle);
   }
 
   function queueSelected() {
@@ -301,10 +448,10 @@ export default function AnimeDetailPage() {
             <button
               type="button"
               className="btn-primary"
-              disabled={selected.size === 0 || directBusy}
-              onClick={() => resolveDirectEpisodes([...selected])}
+              disabled={selected.size === 0 || directBusy || subBusy !== null}
+              onClick={requestBulkDownload}
             >
-              {directBusy ? 'Resolving MP4...' : `Download MP4 (${selected.size})`}
+              {directBusy ? 'Downloading...' : `Download MP4 (${selected.size})`}
             </button>
             <button
               type="button"
@@ -374,26 +521,42 @@ export default function AnimeDetailPage() {
                   {ep.title}
                 </span>
                 {resolved ? (
-                  <a
-                    href={resolved.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    referrerPolicy="no-referrer"
-                    download
-                    className="btn-primary"
-                    style={{ minHeight: 30, padding: '0 10px', fontSize: 11 }}
-                  >
-                    MP4 ({resolved.quality} · {resolved.size})
-                  </a>
+                  resolved.filename ? (
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      disabled={directBusy || subBusy === ep.number}
+                      title="Download this episode"
+                      style={{ minHeight: 30, padding: '0 10px', fontSize: 11 }}
+                      onClick={() => requestEpisodeDownload(ep.number, resolved)}
+                    >
+                      {subBusy === ep.number
+                        ? 'Downloading...'
+                        : `MP4 (${resolved.quality} · ${resolved.size})`}
+                    </button>
+                  ) : (
+                    <a
+                      href={resolved.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      referrerPolicy="no-referrer"
+                      download
+                      className="btn-primary"
+                      style={{ minHeight: 30, padding: '0 10px', fontSize: 11 }}
+                    >
+                      MP4 ({resolved.quality} · {resolved.size})
+                    </a>
+                  )
                 ) : (
                   <button
                     type="button"
                     className="btn-primary"
-                    disabled={directBusy}
+                    disabled={directBusy || subBusy === ep.number}
+                    title="Download this episode"
                     style={{ minHeight: 30, padding: '0 10px', fontSize: 11 }}
-                    onClick={() => resolveDirectEpisodes([ep.number])}
+                    onClick={() => requestEpisodeDownload(ep.number)}
                   >
-                    MP4
+                    {subBusy === ep.number ? 'Downloading...' : 'MP4'}
                   </button>
                 )}
                 <button
@@ -409,6 +572,17 @@ export default function AnimeDetailPage() {
           })}
         </div>
       </section>
+
+      <SubtitleNoticeModal
+        open={pendingDownload !== null}
+        bulkCount={pendingDownload?.kind === 'bulk' ? pendingDownload.episodes.length : undefined}
+        subtitleLang={subtitleLang}
+        onSubtitleLangChange={setSubtitleLang}
+        onCancel={() => setPendingDownload(null)}
+        onConfirm={(options) => {
+          void confirmPendingDownload(options);
+        }}
+      />
     </>
   );
 }
