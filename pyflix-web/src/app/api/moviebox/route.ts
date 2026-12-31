@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { buildVideoFilename, cleanTitleForSearch } from '@/lib/filenames';
 
 const API_BASE = process.env.PYFLIX_API_URL || 'https://pyflix-api.pxxlspace.cv';
 
@@ -18,14 +19,21 @@ export interface DirectDownloadItem {
   url: string;
   codec: string | null;
   isMpd: boolean;
+  filename?: string | null;
 }
+
+type AnimeOptions = {
+  showTitle: string | null;
+  year: string | null;
+};
 
 async function resolveProvider(
   provider: 'moviebox' | 'dramachi',
   q: string,
   mediaType: 'movie' | 'series',
   season: number,
-  episode: number
+  episode: number,
+  animeOptions?: AnimeOptions
 ): Promise<DirectDownloadItem[]> {
   try {
     const searchRes = await fetch(
@@ -68,12 +76,26 @@ async function resolveProvider(
       }[];
     };
 
+    const displayTitle = animeOptions
+      ? animeOptions.showTitle || cleanTitleForSearch(best.title || '') || best.title || q
+      : null;
     const out: DirectDownloadItem[] = [];
     for (const rel of streamsData.releases || []) {
       const mirror = rel.mirrors?.[0];
       const url = mirror?.resolver_url;
       if (!url) continue;
-      out.push({
+      const filename =
+        animeOptions && provider === 'moviebox'
+          ? buildVideoFilename({
+              title: displayTitle || q,
+              season: mediaType === 'series' ? sParam : null,
+              episode: mediaType === 'series' ? eParam : null,
+              year: animeOptions.year,
+              quality: rel.quality,
+              codec: rel.codec
+            })
+          : null;
+      const item: DirectDownloadItem = {
         id: `${provider}:${rel.resource_id || url}`,
         title: rel.filename || best.title || q,
         quality: rel.quality || 'Unknown',
@@ -82,7 +104,9 @@ async function resolveProvider(
         url,
         codec: rel.codec || null,
         isMpd: /\.mpd(\?|$)/i.test(url)
-      });
+      };
+      if (filename) item.filename = filename;
+      out.push(item);
     }
     return out;
   } catch {
@@ -97,13 +121,19 @@ export async function GET(req: NextRequest) {
   const mediaType = typeParam === 'series' ? 'series' : 'movie';
   const season = Number(searchParams.get('season') || (mediaType === 'series' ? 1 : 0));
   const episode = Number(searchParams.get('episode') || (mediaType === 'series' ? 1 : 0));
+  const animeMode = searchParams.get('anime') === '1';
+  const showParam = animeMode ? searchParams.get('show')?.trim() || '' : '';
+  const showTitle = showParam ? cleanTitleForSearch(showParam) || showParam : null;
+  const yearParam = animeMode ? searchParams.get('year')?.trim() || '' : '';
+  const year = /^\d{4}$/.test(yearParam) ? yearParam : null;
+  const animeOptions = animeMode ? { showTitle, year } : undefined;
 
   if (!q) return NextResponse.json({ items: [] }, { status: 400 });
 
   const [mbItems, drItems] = await Promise.all([
-    resolveProvider('moviebox', q, mediaType, season, episode),
+    resolveProvider('moviebox', q, mediaType, season, episode, animeOptions),
     mediaType === 'movie'
-      ? resolveProvider('dramachi', q, mediaType, season, episode)
+      ? resolveProvider('dramachi', q, mediaType, season, episode, animeOptions)
       : Promise.resolve([])
   ]);
 
@@ -111,9 +141,23 @@ export async function GET(req: NextRequest) {
     .filter((x) => !x.isMpd)
     .map((x) => {
       if (x.provider === 'moviebox') {
-        const fname = `${x.title}_${x.quality}`.replace(/[^a-zA-Z0-9._ -]/g, '');
+        if (!animeOptions) {
+          const fname = `${x.title}_${x.quality}`.replace(/[^a-zA-Z0-9._ -]/g, '');
+          return {
+            ...x,
+            url: `${API_BASE}/api/moviebox/stream?url=${encodeURIComponent(x.url)}&name=${encodeURIComponent(fname)}`
+          };
+        }
+        const fname =
+          x.filename ||
+          buildVideoFilename({
+            title: animeOptions.showTitle || q,
+            quality: x.quality,
+            codec: x.codec
+          });
         return {
           ...x,
+          filename: fname,
           url: `${API_BASE}/api/moviebox/stream?url=${encodeURIComponent(x.url)}&name=${encodeURIComponent(fname)}`
         };
       }
